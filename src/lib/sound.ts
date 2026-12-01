@@ -17,8 +17,8 @@ export function setSoundOn(on: boolean) {
   }
 }
 
-function tone(freq: number, start: number, dur: number, type: OscillatorType = 'sine', gain = 0.18) {
-  if (!soundOn()) return
+function tone(freq: number, start: number, dur: number, type: OscillatorType = 'sine', gain = 0.18, force = false) {
+  if (!soundOn() && !force) return
   const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
   if (!AC) return
   ctx ??= new AC()
@@ -54,5 +54,17 @@ export const sfx = {
   fail: () => {
     tone(392, 0, 0.2, 'sine', 0.14)
     tone(311.1, 0.18, 0.36, 'sine', 0.14)
+  },
+  /** one minute left (plays even when feedback sounds are muted) */
+  warn: () => {
+    tone(880, 0, 0.12, 'sine', 0.16, true)
+    tone(880, 0.22, 0.12, 'sine', 0.16, true)
+  },
+  /** time is up: a short alarm (plays even when muted) */
+  alarm: () => {
+    for (let i = 0; i < 4; i++) {
+      tone(1046.5, i * 0.5, 0.18, 'square', 0.09, true)
+      tone(784, i * 0.5 + 0.2, 0.18, 'square', 0.09, true)
+    }
   },
 }

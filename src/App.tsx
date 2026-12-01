@@ -55,7 +55,7 @@ export default function App() {
       break
     }
     case 'practice':
-      page = <Practice />
+      page = <Practice tab={parts[1]} />
       break
     case 'review':
       page = <Review />

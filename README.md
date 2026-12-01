@@ -10,6 +10,9 @@ Learn **Hiragana, Katakana and Kanji** with picture stories, native audio, anima
 - **Picture stories** with an emoji picture and a stamped picture word for every character, plus dakuten (が, ぱ…) and combos (きゃ…)
 - **Pronunciation**: native Japanese voice through the browser (normal and slow), a *Say it* microphone check (Chrome/Edge), and a guide to the tricky sounds (ふ, つ, R, long vowels, small っ, particles)
 - **Handwriting checker** for every hiragana, katakana (including combinations like きゃ) and kanji: each stroke is checked for shape, position, direction and order the moment the pen lifts, with sounds, hints after two misses, and an OK / Not OK result. Passing needs every stroke right, in order. Trace mode (guide shown) and From-memory mode, plus a "write it from memory" question type in Practice and Review
+- **Quizzes like real tests**: move back and forth with every answer saved, a question strip to jump around, "check right away" or "test" style (change answers until you submit), an optional timer with a one-minute warning, an alarm at time-up and optional auto-submit, and a full answer review
+- **JLPT-style tests (N5, N4, N3)**: original questions in the real exam's formats (文字・語彙 問題1–5, 文法 問題1–2 with ★ ordering, 読解), official section times, scores by section and explanations. Kanji reading and writing questions are generated from each level's word list using real exam traps (long vowels, voicing, small っ, same-sound kanji), so every test is different
+- **Kana conversion drill**: hiragana ⇄ katakana with JLPT words and look-alike traps
 - **Accounts**: email + password or Google sign-in (Firebase Auth). Each learner's progress lives in their own Firestore document, synced automatically and restored on every sign-in
 - **Stroke order** animations from [KanjiVG](https://kanjivg.tagaini.net) and a **tracing pad** to write each character yourself
 - **Lessons** that walk a row one character at a time, then quiz it

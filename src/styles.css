@@ -804,3 +804,56 @@ input[type='range'] { accent-color: var(--ai); width: 100%; max-width: 420px; }
 @keyframes slide-prev { from { opacity: 0; transform: translateX(-36px); } }
 .swipe-hint { display: none; margin: -4px 0 8px; text-align: center; font-size: 0.78rem; color: var(--muted); }
 @media (hover: none) and (pointer: coarse) { .swipe-hint { display: block; } }
+
+/* ---------- quiz navigation, test mode, timer ---------- */
+.quiz-top { flex-wrap: wrap; }
+.quiz-title { flex: 1; text-align: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timer-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; background: var(--kami-2); border: 1px solid var(--grid); font-size: 0.9rem; }
+.timer-badge.low { background: var(--shu-soft); border-color: var(--shu); color: var(--shu); animation: pulse 1s ease-in-out infinite; }
+.timer-badge.over { background: var(--shu); border-color: var(--shu); color: var(--on-shu); }
+.time-up { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; padding: 8px 12px; border-radius: var(--r-m); background: var(--shu-soft); color: var(--shu); font-weight: 700; font-size: 0.9rem; }
+.opt.picked { background: var(--ai-soft); border-color: var(--ai); box-shadow: inset 0 0 0 1px var(--ai); }
+.quiz-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+.quiz-nav .flagged { border-color: var(--kin); color: var(--kin); }
+.q-palette { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--grid); align-items: center; }
+.q-palette > button:not(.btn) {
+  min-width: 30px; height: 30px; padding: 0 6px; border-radius: 7px; border: 1px solid var(--grid); background: var(--sheet);
+  font: 700 0.78rem var(--sans); color: var(--sumi-2); cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.q-palette > button.answered { background: var(--ai-soft); border-color: var(--ai); color: var(--ai); }
+.q-palette > button.right { background: var(--matcha-soft); border-color: var(--matcha); color: var(--matcha); }
+.q-palette > button.wrong { background: var(--shu-soft); border-color: var(--shu); color: var(--shu); }
+.q-palette > button.flag { box-shadow: inset 0 -3px 0 var(--kin); }
+.q-palette > button.now { outline: 2px solid var(--sumi); outline-offset: 1px; }
+.palette-submit { margin-left: auto; }
+.review-list { margin: 12px 0 16px; }
+.review-list summary { cursor: pointer; font-weight: 700; }
+.review-list ol { margin: 10px 0 0; padding-left: 1.6em; display: grid; gap: 6px; }
+.review-list li { line-height: 1.5; }
+.review-list li.ok::marker { color: var(--matcha); }
+.review-list li.no::marker { color: var(--shu); }
+.review-ans { display: block; font-size: 0.88rem; color: var(--sumi-2); }
+.review-list .link { font-size: 1rem; text-decoration: none; text-align: left; }
+.practice-tabs { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 16px; }
+.practice-tabs a { text-align: center; text-transform: none; }
+
+/* exam paper */
+.exam .exam-part { margin-top: 16px; }
+.exam-instr { margin: 0; font-size: 0.95rem; line-height: 1.6; }
+.exam-instr b { margin-right: 6px; color: var(--ai); }
+.exam-passage { margin: 12px 0; padding: 14px 16px; border: 1px solid var(--sumi-2); border-radius: 4px; background: var(--kami); line-height: 1.9; font-size: 1.02rem; }
+.exam-passage p { margin: 0; }
+.exam-prompt { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0 14px; font-size: 1.2rem; line-height: 1.8; }
+.exam-prompt.big { font-size: 2rem; justify-content: center; align-items: center; }
+.exam-prompt u { text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.exam-num { flex: none; display: inline-grid; place-items: center; min-width: 30px; height: 30px; border: 1px solid var(--sumi); font: 700 0.85rem var(--sans); }
+.exam-opts .opt { font-size: 1.15rem; font-weight: 400; text-align: left; padding: 14px 14px 14px 34px; min-height: 56px; }
+.exam-opts.long { grid-template-columns: 1fr; }
+.exam-explain { display: flex; gap: 6px; align-items: flex-start; margin: 14px 0 0; padding: 10px 12px; border-radius: var(--r-m); background: var(--kami); font-weight: 500; }
+.exam-explain .icon { margin-top: 3px; }
+.section-scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin: 12px 0; }
+.section-scores .stat { margin: 0; text-align: center; }
+@media (max-width: 560px) { .exam-prompt.big { font-size: 1.6rem; } .practice-tabs a { padding: 7px 4px; font-size: 0.85rem; } }
+@media (max-width: 560px) {
+  .quiz-nav > .btn.small { order: 3; flex-basis: 100%; }
+}
