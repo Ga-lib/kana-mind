@@ -1,16 +1,18 @@
-// Builds JLPT-style tests: hand-written original questions (data/jlpt/tests.ts) plus questions
+﻿// Builds JLPT-style tests: hand-written original questions (data/jlpt/tests.ts) plus questions
 // generated from the level's vocabulary list, using the same traps the real exam uses.
 import type { Level } from '../data'
 import { BANKS, OFFICIAL_MINUTES } from '../data/jlpt/tests'
 import { EXTRA } from '../data/jlpt/tests-extra'
 import KANJI from '../data/jlpt/kanji.json'
+import KANJI_WORDS from '../data/jlpt/kanji-words.json'
+import { KANJI_EXAM } from '../data/jlpt/kanji-exam'
 import { loadVocab, type Word } from './vocab'
 import { hiraToKata, kataToHira, sample, shuffle } from './util'
 
 export type Section = 'vocab' | 'grammar' | 'reading'
 export interface TQ {
   id: string
-  section: Section | 'kana'
+  section: Section | 'kana' | 'kanji'
   part: string // e.g. 問題1
   instruction: string // Japanese instruction, as on the test paper
   instructionEn: string
@@ -20,6 +22,8 @@ export interface TQ {
   answer: number
   explain: string
   big?: boolean // show the prompt large (single word)
+  key?: string // what a "practise the ones I missed" round rebuilds (kanji drill)
+  say?: string // reading to play once the answer is shown
 }
 
 const INSTR = {
@@ -71,8 +75,8 @@ function readingTraps(r: string): string[] {
 }
 
 // ---------- kanji traps: swap one kanji for another with the same reading ----------
-type K = { c: string; on: string[]; kun: string[] }
-const KANJI_LIST = KANJI as K[]
+type K = { c: string; l: Level; on: string[]; kun: string[]; parts: [string, string][]; n: number; m: string }
+const KANJI_LIST = KANJI as unknown as K[]
 const KNOWN = new Set(KANJI_LIST.map((k) => k.c))
 const byReading = new Map<string, string[]>()
 for (const k of KANJI_LIST) {
@@ -273,6 +277,157 @@ export async function buildKana(levels: Level[], direction: 'h2k' | 'k2h' | 'mix
       instruction: INSTR[dir][0], instructionEn: INSTR[dir][1], prompt: promptText, big: true, ...mc(answer, traps),
       explain: `${promptText} → ${answer} (${w.romaji}): ${short(w.meaning)}.`,
     })
+  }
+  return out
+}
+
+// ---------- kanji ⇄ hiragana drill: every N5–N3 kanji, one question each ----------
+type KW = [string, [string, string, string][]] // kanji, [word, reading, meaning][]
+const KW_BY_LEVEL = KANJI_WORDS as unknown as Record<Level, KW[]>
+const K_INFO = new Map(KANJI_LIST.map((k) => [k.c, k]))
+const HOMO = (KANJI_WORDS as unknown as { homo: Record<string, string> }).homo
+const ALL_WORDS = new Set(Object.values(HOMO).flatMap((x) => x.split('|')))
+// Another way to write this same reading? Then it can't be a wrong option.
+const sameSound = (reading: string, form: string) => (HOMO[reading] ?? '').split('|').includes(form)
+const byPart = new Map<string, string[]>()
+for (const k of KANJI_LIST) for (const [p] of k.parts ?? []) byPart.set(p, [...(byPart.get(p) ?? []), k.c])
+
+export const KANJI_SET_SIZE = 20
+export const kanjiOfLevel = (level: Level) => KW_BY_LEVEL[level].map(([c]) => c)
+export function kanjiSets(level: Level): string[][] {
+  const all = kanjiOfLevel(level)
+  const out: string[][] = []
+  for (let i = 0; i < all.length; i += KANJI_SET_SIZE) out.push(all.slice(i, i + KANJI_SET_SIZE))
+  return out
+}
+export const kanjiExamCount = (level: Level) => KANJI_EXAM[level].length
+
+// Kanji that look like k: they share a building block. Closest stroke count first.
+function lookAlikes(k: string): string[] {
+  const me = K_INFO.get(k)
+  if (!me) return []
+  const set = new Set<string>()
+  for (const [p] of me.parts ?? []) for (const c of byPart.get(p) ?? []) if (c !== k) set.add(c)
+  return [...set].sort((a, b) => Math.abs((K_INFO.get(a)?.n ?? 0) - me.n) - Math.abs((K_INFO.get(b)?.n ?? 0) - me.n)).slice(0, 8)
+}
+
+function writeTraps(k: string, word: string, reading: string): string[] {
+  const chars = [...word]
+  const at = chars.indexOf(k)
+  const swap = (alt: string) => [...chars.slice(0, at), alt, ...chars.slice(at + 1)].join('')
+  const ok = (x: string) => x !== word && !sameSound(reading, x)
+  const out = new Set<string>()
+  // 1. a kanji that looks the same, 2. a kanji with the same sound, 3. wrong okurigana
+  for (const alt of shuffle(lookAlikes(k)).slice(0, 2)) if (ok(swap(alt))) out.add(swap(alt))
+  for (const t of kanjiTraps(word, ALL_WORDS).slice(0, 2)) if (ok(t)) out.add(t)
+  for (const kun of K_INFO.get(k)?.kun ?? []) {
+    const m = kun.match(/^([ぁ-ゖ]+)\(([ぁ-ゖ]+)\)$/)
+    // 必ず → 必らず, 助ける → 助すける: one kana of the stem moved out of the kanji
+    if (m && m[1].length >= 2 && word.startsWith(k + m[2])) {
+      const t = k + m[1].slice(-1) + word.slice(1)
+      if (ok(t)) out.add(t)
+    }
+  }
+  // Fill up with any kanji of a similar size from the same level.
+  const same = KANJI_LIST.filter((x) => x.c !== k && Math.abs(x.n - (K_INFO.get(k)?.n ?? 0)) <= 2)
+  for (const x of shuffle(same)) {
+    if (out.size >= 6) break
+    if (ok(swap(x.c))) out.add(swap(x.c))
+  }
+  return shuffle([...out])
+}
+
+const kanaReadings = (k: string) => {
+  const i = K_INFO.get(k)
+  if (!i) return []
+  return [...i.on.map(kataToHira), ...i.kun.map((x) => x.replace(/[()\-.]/g, ''))].filter((x) => /^[ぁ-ゖ]+$/.test(x))
+}
+
+function readTraps(word: string, reading: string, level: Level): string[] {
+  const out = shuffle(readingTraps(reading))
+  // A one-kanji word: its kanji's other readings (川 かわ → せん) and a look-alike's reading are the real traps.
+  // Kanji + okurigana (待つ): a look-alike kanji's reading with the same ending (持つ もつ) is what the exam uses.
+  const k = [...word][0]
+  const rest = word.slice(k.length)
+  if (rest && /^[ぁ-ゖ]+$/.test(rest)) {
+    const alts = shuffle(lookAlikes(k)).flatMap((c) =>
+      (K_INFO.get(c)?.kun ?? []).map((x) => x.match(/^([ぁ-ゖ]+)\(([ぁ-ゖ]+)\)$/)).filter((m) => m && m[2] === rest).map((m) => m![1] + rest),
+    )
+    for (const r of alts) if (r !== reading && !out.slice(0, 2).includes(r)) out.splice(Math.min(1, out.length), 0, r)
+  }
+  if ([...word].length === 1 && out.length < 3) {
+    for (const r of shuffle([...kanaReadings(word), ...lookAlikes(word).slice(0, 3).flatMap((c) => kanaReadings(c).slice(0, 1))])) {
+      if (out.length >= 3) break
+      if (r !== reading && r.length >= 2 && !out.includes(r)) out.push(r)
+    }
+  }
+  if (out.length < 3) {
+    const len = reading.length
+    const others = shuffle(KW_BY_LEVEL[level].flatMap(([, ws]) => ws.map((w) => w[1])).filter((r) => r !== reading && Math.abs(r.length - len) <= 1))
+    for (const r of others) {
+      if (out.length >= 3) break
+      if (!out.includes(r)) out.push(r)
+    }
+  }
+  return out
+}
+
+const kanjiNote = (k: string) => {
+  const i = K_INFO.get(k)
+  if (!i) return ''
+  const on = i.on.filter((x) => x.length <= 3).slice(0, 2).join('・')
+  const kun = [...new Set(i.kun.map((x) => x.replace(/[().-]/g, '')))].slice(0, 3).join('・')
+  return ` ${k} (${i.m.split(',')[0]}): ${[on && 'on ' + on, kun && 'kun ' + kun].filter(Boolean).join(', ')}.`
+}
+
+export type KanjiDir = 'read' | 'write' | 'mix'
+export type KanjiPick = { type: 'all' } | { type: 'set'; index: number } | { type: 'exam' } | { type: 'keys'; keys: string[] }
+
+export function buildKanjiDrill(level: Level, dir: KanjiDir, pick: KanjiPick): TQ[] {
+  uid = 0
+  const want = (d: 'r' | 'w') => dir === 'mix' || (dir === 'read') === (d === 'r')
+  const out: TQ[] = []
+  const exam = KANJI_EXAM[level]
+  const examQ = (i: number): TQ => {
+    const [d, s, o, e] = exam[i]
+    const hira = d === 'w' ? s.match(/__(.+?)__/)?.[1] : o[0]
+    return {
+      id: nid('kx'), key: `e:${i}`, section: 'kanji', part: d === 'r' ? '問題1 漢字読み' : '問題2 表記',
+      instruction: INSTR[d === 'r' ? 'read' : 'write'][0], instructionEn: INSTR[d === 'r' ? 'read' : 'write'][1],
+      prompt: s, ...mc(o[0], o.slice(1)), explain: e, say: hira,
+    }
+  }
+  const kanjiQ = (k: string, forced?: 'r' | 'w'): TQ | null => {
+    const words = KW_BY_LEVEL[level].find(([c]) => c === k)?.[1] ?? []
+    // Real words of two or more characters first; a bare single kanji only when there's nothing else.
+    const ordered = [...shuffle(words.filter(([w]) => [...w].length > 1)), ...shuffle(words.filter(([w]) => [...w].length === 1))]
+    for (const [w, r, m] of ordered) {
+      const d = forced ?? (dir === 'mix' ? (Math.random() < 0.5 ? 'r' : 'w') : dir === 'read' ? 'r' : 'w')
+      const traps = d === 'r' ? readTraps(w, r, level) : writeTraps(k, w, r)
+      if (new Set(traps.slice(0, 3)).size < 3) continue
+      return {
+        id: nid('k'), key: `k:${k}`, section: 'kanji', part: d === 'r' ? '問題1 漢字読み' : '問題2 表記',
+        instruction: INSTR[d === 'r' ? 'read' : 'write'][0], instructionEn: INSTR[d === 'r' ? 'read' : 'write'][1],
+        prompt: `__${d === 'r' ? w : r}__`, big: true, ...mc(d === 'r' ? r : w, traps), say: r,
+        explain: `${w} is read ${r}: ${m}.` + kanjiNote(k),
+      }
+    }
+    return null
+  }
+
+  if (pick.type === 'exam') {
+    exam.forEach(([d], i) => want(d) && out.push(examQ(i)))
+    return shuffle(out)
+  }
+  const keys =
+    pick.type === 'keys' ? pick.keys : (pick.type === 'all' ? kanjiOfLevel(level) : kanjiSets(level)[pick.index] ?? []).map((k) => `k:${k}`)
+  for (const key of shuffle(keys)) {
+    if (key.startsWith('e:')) {
+      out.push(examQ(+key.slice(2)))
+      continue
+    }
+    const q = kanjiQ(key.slice(2)) ?? kanjiQ(key.slice(2), 'r') ?? kanjiQ(key.slice(2), 'w')
+    if (q) out.push(q)
   }
   return out
 }

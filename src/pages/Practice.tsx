@@ -11,6 +11,7 @@ const KANJI_MODES: Mode[] = ['pick-romaji', 'pick-char', 'reading', 'listen', 'w
 const TABS = [
   ['', 'Characters'],
   ['tests', 'JLPT tests'],
+  ['kanji', 'Kanji ⇄ hiragana'],
   ['kana', 'Kana conversion'],
 ] as const
 
@@ -28,7 +29,7 @@ export default function Practice({ tab = '' }: { tab?: string }) {
           </a>
         ))}
       </div>
-      {current === 'tests' ? <JlptTests kind="jlpt" /> : current === 'kana' ? <JlptTests kind="kana" /> : <CharacterPractice />}
+      {current === 'tests' ? <JlptTests kind="jlpt" /> : current === 'kana' ? <JlptTests kind="kana" /> : current === 'kanji' ? <JlptTests kind="kanji" /> : <CharacterPractice />}
     </div>
   )
 }

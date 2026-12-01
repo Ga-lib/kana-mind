@@ -199,6 +199,8 @@ footer p { margin: 0 auto; max-width: 70ch; }
 }
 .chip:hover { border-color: var(--sumi-2); }
 .chip.on { background: var(--sumi); color: var(--kami); border-color: var(--sumi); }
+.chip.mastered:not(.on) { border-color: var(--matcha, #5a7d4f); }
+.chip.on .muted { color: inherit; opacity: 0.75; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: var(--r-m); background: var(--kami-2); border: 1px solid var(--grid); }
 .seg a, .seg button {

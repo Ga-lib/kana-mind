@@ -12,6 +12,7 @@ Learn **Hiragana, Katakana and Kanji** with picture stories, native audio, anima
 - **Handwriting checker** for every hiragana, katakana (including combinations like きゃ) and kanji: each stroke is checked for shape, position, direction and order the moment the pen lifts, with sounds, hints after two misses, and an OK / Not OK result. Passing needs every stroke right, in order. Trace mode (guide shown) and From-memory mode, plus a "write it from memory" question type in Practice and Review
 - **Quizzes like real tests**: move back and forth with every answer saved, a question strip to jump around, "check right away" or "test" style (change answers until you submit), an optional timer with a one-minute warning, an alarm at time-up and optional auto-submit, and a full answer review
 - **JLPT-style tests (N5, N4, N3)**: original questions in the real exam's formats (文字・語彙 問題1–5, 文法 問題1–3 with ★ ordering and 文章の文法, 読解) — about 80–90 hand-written questions per level, with each test drawing a real-exam-sized mix, official section times, scores by section and explanations. Kanji reading and writing questions are generated from each level's word list using real exam traps (long vowels, voicing, small っ, same-sound kanji), so every test is different
+- **Kanji ⇄ hiragana drill**: every one of the 612 N5–N3 kanji (79 / 166 / 367), one question each, in the exam's 問題1 漢字読み and 問題2 表記 formats, in sets of 20 or all at once. Wrong options use the exam's traps (long vowels, voicing, small っ, look-alike kanji, same-sound kanji, wrong okurigana), each round picks different words, and "practise the ones I missed" repeats only the misses until you reach 100%. Plus exam-style sentence questions per level built around words from past papers and the official samples
 - **Kana conversion drill**: hiragana ⇄ katakana with JLPT words and look-alike traps
 - **Accounts**: email + password or Google sign-in (Firebase Auth). Each learner's progress lives in their own Firestore document, synced automatically and restored on every sign-in
 - **Stroke order** animations from [KanjiVG](https://kanjivg.tagaini.net) and a **tracing pad** to write each character yourself
@@ -41,7 +42,7 @@ React 18 + TypeScript + Vite 6, plain CSS, a custom SVG icon set, self-hosted fo
 
 ## Data
 
-`node scripts/build-data.mjs` rebuilds `src/data/jlpt/*`, `src/data/art.json` and `public/art/*` from the sources listed in the script. Picture matches for words were reviewed by hand; misleading ones are overridden in the script.
+`node scripts/build-data.mjs` rebuilds `src/data/jlpt/*`, `src/data/art.json` and `public/art/*` from the sources listed in the script. Picture matches for words were reviewed by hand; misleading ones are overridden in the script. `node scripts/build-kanji-drill.mjs` rebuilds `src/data/jlpt/kanji-words.json` (practice words for every kanji, only using kanji of the same level or easier).
 
 ## Run locally
 

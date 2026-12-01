@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Level } from '../data'
-import { buildKana, buildTest, officialMinutes, poolSize, type TestKind, type TQ } from '../lib/jlptGen'
+import { buildKana, buildKanjiDrill, buildTest, kanjiExamCount, kanjiOfLevel, kanjiSets, officialMinutes, poolSize, type KanjiDir, type KanjiPick, type TestKind, type TQ } from '../lib/jlptGen'
 import { speak } from '../lib/speech'
 import Icon from './Icon'
 import { fmtTime, TimerBadge, TimerFields, useCountdown, type TimerSettings } from './ExamTimer'
@@ -12,7 +12,26 @@ const KINDS: [TestKind, string, string][] = [
   ['grammar', 'Grammar', '文法'],
   ['reading', 'Reading', '読解'],
 ]
-const SECTION_NAME: Record<string, string> = { vocab: '文字・語彙', grammar: '文法', reading: '読解', kana: 'かな' }
+const SECTION_NAME: Record<string, string> = { vocab: '文字・語彙', grammar: '文法', reading: '読解', kana: 'かな', kanji: '漢字' }
+
+// Best score per kanji set, kept in this browser only (a convenience, not part of synced progress).
+const BEST_KEY = 'kanamind:kanji-best'
+function readBest(): Record<string, number> {
+  try {
+    const v = JSON.parse(localStorage.getItem(BEST_KEY) ?? '{}')
+    return v && typeof v === 'object' ? v : {}
+  } catch {
+    return {}
+  }
+}
+function saveBest(id: string, pct: number) {
+  try {
+    const b = readBest()
+    if ((b[id] ?? -1) < pct) localStorage.setItem(BEST_KEY, JSON.stringify({ ...b, [id]: pct }))
+  } catch {
+    /* storage blocked: nothing to remember */
+  }
+}
 
 /** Underline __marked__ text, as on the test paper. */
 function Marked({ text }: { text: string }) {
@@ -25,7 +44,7 @@ function Marked({ text }: { text: string }) {
   )
 }
 
-export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' }) {
+export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' | 'kanji' }) {
   const [level, setLevel] = useState<Level>('n5')
   const [kind, setKind] = useState<TestKind>('full')
   const [style, setStyle] = useState<'test' | 'practice'>('test')
@@ -34,18 +53,32 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' }) {
   const [kanaLevels, setKanaLevels] = useState<Level[]>(['n5'])
   const [dir, setDir] = useState<'h2k' | 'k2h' | 'mix'>('mix')
   const [count, setCount] = useState(20)
-  const [running, setRunning] = useState<null | { qs: TQ[]; minutes: number; title: string }>(null)
+  const [kDir, setKDir] = useState<KanjiDir>('mix')
+  const [kPick, setKPick] = useState<string>('exam') // 'exam' | 'all' | set index
+  const [best, setBest] = useState(readBest)
+  const [running, setRunning] = useState<null | { qs: TQ[]; minutes: number; title: string; bestId?: string }>(null)
   const [loading, setLoading] = useState(false)
 
   const official = mode === 'jlpt' ? officialMinutes(level, kind) : 0
+  const sets = kanjiSets(level)
+  const kanjiPick = (): KanjiPick => (kPick === 'exam' ? { type: 'exam' } : kPick === 'all' ? { type: 'all' } : { type: 'set', index: +kPick })
+  const pickName = kPick === 'exam' ? 'Exam-style sentences' : kPick === 'all' ? `All ${kanjiOfLevel(level).length} kanji` : `Set ${+kPick + 1}`
   const start = async () => {
     setLoading(true)
+    if (mode === 'kanji') {
+      setRunning({ qs: buildKanjiDrill(level, kDir, kanjiPick()), minutes: timer.minutes, title: `${level.toUpperCase()} kanji · ${pickName}`, bestId: `${level}:${kPick}:${kDir}` })
+      setLoading(false)
+      return
+    }
     const qs = mode === 'jlpt' ? await buildTest(level, kind) : await buildKana(kanaLevels, dir, count)
     const minutes = mode === 'jlpt' && useOfficial ? official : timer.minutes
     const title = mode === 'jlpt' ? `JLPT ${level.toUpperCase()} · ${KINDS.find((k) => k[0] === kind)![1]}` : 'Kana conversion'
     setRunning({ qs, minutes, title })
     setLoading(false)
   }
+  // Ask the missed ones again, with fresh words and options, until everything is right.
+  const retryMissed = (keys: string[]) =>
+    setRunning((r) => r && { ...r, qs: buildKanjiDrill(level, kDir, { type: 'keys', keys }), title: `${level.toUpperCase()} kanji · the ones you missed`, bestId: undefined })
 
   if (running)
     return (
@@ -58,6 +91,13 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' }) {
         style={style}
         onExit={() => setRunning(null)}
         onRetry={start}
+        onRetryMissed={mode === 'kanji' ? retryMissed : undefined}
+        onFinish={(pct) => {
+          if (running.bestId) {
+            saveBest(running.bestId, pct)
+            setBest(readBest())
+          }
+        }}
       />
     )
 
@@ -89,6 +129,17 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' }) {
             </div>
           </div>
         </>
+      ) : mode === 'kanji' ? (
+        <KanjiSetup
+          level={level}
+          setLevel={(l) => { setLevel(l); setKPick('exam') }}
+          dir={kDir}
+          setDir={setKDir}
+          pick={kPick}
+          setPick={setKPick}
+          sets={sets}
+          best={best}
+        />
       ) : (
         <>
           <p className="muted small-text">Convert real JLPT words between hiragana and katakana. Wrong options use look-alike characters (シ/ツ, ソ/ン, ね/れ/わ), missing long-vowel marks and small っ.</p>
@@ -131,7 +182,7 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' }) {
           Use the official time: {official} min
         </label>
       )}
-      {(mode === 'kana' || !useOfficial) && <TimerFields value={timer} onChange={setTimer} />}
+      {(mode !== 'jlpt' || !useOfficial) && <TimerFields value={timer} onChange={setTimer} />}
       {mode === 'jlpt' && useOfficial && (
         <label className="check">
           <input type="checkbox" checked={timer.autoSubmit} onChange={(e) => setTimer({ ...timer, autoSubmit: e.target.checked })} />
@@ -154,6 +205,8 @@ function ExamRunner({
   style,
   onExit,
   onRetry,
+  onRetryMissed,
+  onFinish,
 }: {
   questions: TQ[]
   title: string
@@ -162,6 +215,8 @@ function ExamRunner({
   style: 'test' | 'practice'
   onExit: () => void
   onRetry: () => void
+  onRetryMissed?: (keys: string[]) => void
+  onFinish?: (pct: number) => void
 }) {
   const [answers, setAnswers] = useState<(number | null)[]>(() => questions.map(() => null))
   const [flags, setFlags] = useState<boolean[]>(() => questions.map(() => false))
@@ -174,6 +229,7 @@ function ExamRunner({
   const test = style === 'test'
 
   const submit = () => {
+    onFinish?.(Math.round((questions.filter((qq, i) => answers[i] === qq.answer).length / questions.length) * 100))
     setUsedSec(Math.round((Date.now() - startedAt) / 1000))
     setSubmitted(true)
     setReviewing(false)
@@ -254,8 +310,14 @@ function ExamRunner({
             })}
           </ol>
         </details>
+        {pct === 100 && onRetryMissed && <p className="center-text">Every answer right. Move on to the next set, or try “All” to check the whole level.</p>}
         <div className="row gap-s center">
-          <button className="btn primary" onClick={onRetry}>New test</button>
+          {onRetryMissed && pct < 100 && (
+            <button className="btn primary" onClick={() => onRetryMissed(questions.filter((qq, i) => answers[i] !== qq.answer).map((qq) => qq.key!).filter(Boolean))}>
+              Practise the {questions.length - right} I missed
+            </button>
+          )}
+          <button className={`btn ${onRetryMissed && pct < 100 ? 'quiet' : 'primary'}`} onClick={onRetry}>{onRetryMissed ? 'Start again' : 'New test'}</button>
           <button className="btn quiet" onClick={onExit}>Done</button>
         </div>
       </div>
@@ -287,6 +349,9 @@ function ExamRunner({
         <span><Marked text={q.prompt} /></span>
         {q.section === 'kana' && (
           <button className="icon-btn" aria-label="Play the word" onClick={() => speak(q.prompt)}><Icon name="speaker" size={20} /></button>
+        )}
+        {q.say && reveal && (
+          <button className="icon-btn" aria-label="Hear the reading" onClick={() => speak(q.say!)}><Icon name="speaker" size={20} /></button>
         )}
       </div>
 
@@ -343,5 +408,71 @@ function ExamRunner({
         {test && !submitted && <button className="btn small primary palette-submit" onClick={askSubmit}>Submit</button>}
       </nav>
     </div>
+  )
+}
+
+function KanjiSetup({
+  level, setLevel, dir, setDir, pick, setPick, sets, best,
+}: {
+  level: Level
+  setLevel: (l: Level) => void
+  dir: KanjiDir
+  setDir: (d: KanjiDir) => void
+  pick: string
+  setPick: (p: string) => void
+  sets: string[][]
+  best: Record<string, number>
+}) {
+  const total = kanjiOfLevel(level).length
+  const done = sets.filter((_, i) => (best[`${level}:${i}:${dir}`] ?? 0) === 100).length
+  const chip = (id: string, label: ReactNode, title?: string) => {
+    const b = best[`${level}:${id}:${dir}`]
+    return (
+      <button key={id} className={`chip ${pick === id ? 'on' : ''} ${b === 100 ? 'mastered' : ''}`} aria-pressed={pick === id} title={title} onClick={() => setPick(id)}>
+        {label}
+        {b !== undefined && <span className="muted tnum"> {b}%</span>}
+      </button>
+    )
+  }
+  return (
+    <>
+      <p className="muted small-text">
+        Every JLPT kanji of the level, one question each, in the real test’s two formats: 問題1 漢字読み (choose the hiragana
+        reading) and 問題2 表記 (choose the right kanji). Wrong options are the exam’s usual traps: long and short vowels,
+        voicing, small っ, look-alike kanji, same-sound kanji and wrong okurigana.
+      </p>
+      <div className="field">
+        <span className="field-label">Level</span>
+        <div className="seg">
+          {LEVELS.map((l) => (
+            <button key={l} className={level === l ? 'on' : ''} onClick={() => setLevel(l)}>{l.toUpperCase()}</button>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <span className="field-label">Direction</span>
+        <div className="seg">
+          <button className={dir === 'read' ? 'on' : ''} onClick={() => setDir('read')}>漢字 → ひらがな</button>
+          <button className={dir === 'write' ? 'on' : ''} onClick={() => setDir('write')}>ひらがな → 漢字</button>
+          <button className={dir === 'mix' ? 'on' : ''} onClick={() => setDir('mix')}>Both</button>
+        </div>
+      </div>
+      <div className="field">
+        <span className="field-label">Questions</span>
+        <div className="chips">
+          {chip('exam', <>Exam-style sentences <span className="muted">({kanjiExamCount(level)})</span></>)}
+          {chip('all', <>All {total} kanji</>)}
+        </div>
+        <span className="field-label small-text">Sets of 20 kanji · {done} of {sets.length} at 100%</span>
+        <div className="chips">
+          {sets.map((s, i) => chip(String(i), <>Set {i + 1} <span className="jp muted">{s.slice(0, 3).join('')}…</span></>, s.join(' ')))}
+        </div>
+        <span className="muted small-text">
+          To be ready for the test: get every set to 100% (after each round, practise the ones you missed until none are left),
+          then do “All {total} kanji” and the exam-style sentences. Each round picks different words, so you learn the kanji, not
+          the answers.
+        </span>
+      </div>
+    </>
   )
 }
