@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { Level } from '../data'
-import { buildKana, buildTest, officialMinutes, type TestKind, type TQ } from '../lib/jlptGen'
+import { buildKana, buildTest, officialMinutes, poolSize, type TestKind, type TQ } from '../lib/jlptGen'
 import { speak } from '../lib/speech'
 import Icon from './Icon'
 import { fmtTime, TimerBadge, TimerFields, useCountdown, type TimerSettings } from './ExamTimer'
@@ -76,6 +76,7 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' }) {
                 <button key={l} className={level === l ? 'on' : ''} onClick={() => setLevel(l)}>{l.toUpperCase()}</button>
               ))}
             </div>
+            <span className="muted small-text">{poolSize(level)} hand-written questions in the {level.toUpperCase()} bank, plus kanji reading and writing questions generated from the word list. Each test draws a real-exam-sized mix.</span>
           </div>
           <div className="field">
             <span className="field-label">Section</span>

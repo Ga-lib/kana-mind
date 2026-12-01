@@ -2,6 +2,7 @@
 // generated from the level's vocabulary list, using the same traps the real exam uses.
 import type { Level } from '../data'
 import { BANKS, OFFICIAL_MINUTES } from '../data/jlpt/tests'
+import { EXTRA } from '../data/jlpt/tests-extra'
 import KANJI from '../data/jlpt/kanji.json'
 import { loadVocab, type Word } from './vocab'
 import { hiraToKata, kataToHira, sample, shuffle } from './util'
@@ -29,6 +30,7 @@ const INSTR = {
   usage: ['次のことばの使い方として最もよいものを、1・2・3・4から一つえらびなさい。', 'Choose the sentence that uses the word correctly.'],
   grammar: ['次の文の（　）に入れるのに最もよいものを、1・2・3・4から一つえらびなさい。', 'Choose the best option for the blank.'],
   order: ['次の文の ★ に入る最もよいものを、1・2・3・4から一つえらびなさい。', 'Put the four pieces in order and choose the one that goes in the ★ space.'],
+  cloze: ['次の文章を読んで、文章全体の内容を考えて、（１）から（３）の中に入る最もよいものを、1・2・3・4から一つえらびなさい。', 'Read the passage and choose the best option for each numbered blank.'],
   reading: ['次の文章を読んで、質問に答えなさい。答えは、1・2・3・4から最もよいものを一つえらびなさい。', 'Read the text and answer the questions.'],
   h2k: ['ひらがなを カタカナに すると、どれですか。', 'Which is the katakana spelling of this hiragana?'],
   k2h: ['カタカナを ひらがなに すると、どれですか。', 'Which is the hiragana spelling of this katakana?'],
@@ -147,25 +149,57 @@ async function writingQs(level: Level, n: number): Promise<TQ[]> {
   return out
 }
 
+// Real-exam question counts per part. Each test draws this many from the (original + extra) pool,
+// so every mock test is a different mix. Reading and 文章の文法 are counted in passages.
+const COUNTS: Record<Level, { context: number; para: number; usage: number; grammar: number; order: number; cloze: number; reading: number }> = {
+  n5: { context: 6, para: 3, usage: 0, grammar: 9, order: 4, cloze: 1, reading: 3 },
+  n4: { context: 8, para: 4, usage: 4, grammar: 13, order: 4, cloze: 1, reading: 3 },
+  n3: { context: 11, para: 5, usage: 5, grammar: 13, order: 5, cloze: 1, reading: 4 },
+}
+
+function pool(level: Level) {
+  const a = BANKS[level]
+  const x = EXTRA[level]
+  return {
+    context: [...a.context, ...x.context],
+    paraphrase: [...a.paraphrase, ...x.paraphrase],
+    usage: [...a.usage, ...x.usage],
+    grammar: [...a.grammar, ...x.grammar],
+    order: [...a.order, ...x.order],
+    reading: [...a.reading, ...x.reading],
+    cloze: x.cloze,
+  }
+}
+
+/** Sizes of each question pool, for showing how many questions exist. */
+export function poolSize(level: Level): number {
+  const p = pool(level)
+  return p.context.length + p.paraphrase.length + p.usage.length + p.grammar.length + p.order.length +
+    [...p.reading, ...p.cloze].reduce((n, x) => n + x.qs.length, 0)
+}
+
 function bankQs(level: Level, section: Section): TQ[] {
-  const b = BANKS[level]
+  const b = pool(level)
+  const n = COUNTS[level]
   const out: TQ[] = []
   if (section === 'vocab') {
-    const ctxPart = '問題3'
-    b.context.forEach((q) => out.push({ id: nid('ctx'), section, part: ctxPart, instruction: INSTR.context[0], instructionEn: INSTR.context[1], prompt: q.s, ...mc(q.o[0], q.o.slice(1)), explain: q.e }))
-    b.paraphrase.forEach((q) => out.push({ id: nid('para'), section, part: '問題4', instruction: INSTR.para[0], instructionEn: INSTR.para[1], prompt: q.s, ...mc(q.o[0], q.o.slice(1)), explain: q.e }))
-    b.usage.forEach((q) => out.push({ id: nid('use'), section, part: '問題5', instruction: INSTR.usage[0], instructionEn: INSTR.usage[1], prompt: q.w, big: true, ...mc(q.o[0], q.o.slice(1)), explain: q.e }))
+    sample(b.context, n.context).forEach((q) => out.push({ id: nid('ctx'), section, part: '問題3', instruction: INSTR.context[0], instructionEn: INSTR.context[1], prompt: q.s, ...mc(q.o[0], q.o.slice(1)), explain: q.e }))
+    sample(b.paraphrase, n.para).forEach((q) => out.push({ id: nid('para'), section, part: '問題4', instruction: INSTR.para[0], instructionEn: INSTR.para[1], prompt: q.s, ...mc(q.o[0], q.o.slice(1)), explain: q.e }))
+    sample(b.usage, n.usage).forEach((q) => out.push({ id: nid('use'), section, part: '問題5', instruction: INSTR.usage[0], instructionEn: INSTR.usage[1], prompt: q.w, big: true, ...mc(q.o[0], q.o.slice(1)), explain: q.e }))
   }
   if (section === 'grammar') {
-    b.grammar.forEach((q) => out.push({ id: nid('gram'), section, part: '問題1', instruction: INSTR.grammar[0], instructionEn: INSTR.grammar[1], prompt: q.s, ...mc(q.o[0], q.o.slice(1)), explain: q.e }))
-    b.order.forEach((q) => {
+    sample(b.grammar, n.grammar).forEach((q) => out.push({ id: nid('gram'), section, part: '問題1', instruction: INSTR.grammar[0], instructionEn: INSTR.grammar[1], prompt: q.s, ...mc(q.o[0], q.o.slice(1)), explain: q.e }))
+    sample(b.order, n.order).forEach((q) => {
       const options = shuffle(q.parts)
       out.push({ id: nid('order'), section, part: '問題2', instruction: INSTR.order[0], instructionEn: INSTR.order[1], prompt: q.s, options, answer: options.indexOf(q.parts[q.star]), explain: `Full sentence: ${q.e}` })
     })
+    sample(b.cloze, n.cloze).forEach((p) =>
+      p.qs.forEach((q) => out.push({ id: nid('cloze'), section, part: '問題3', instruction: INSTR.cloze[0], instructionEn: INSTR.cloze[1], passage: p.text, prompt: q.s, ...mc(q.o[0], q.o.slice(1)), explain: q.e })),
+    )
   }
   if (section === 'reading') {
-    b.reading.forEach((p) =>
-      p.qs.forEach((q) => out.push({ id: nid('read'), section, part: '問題3', instruction: INSTR.reading[0], instructionEn: INSTR.reading[1], passage: p.text, prompt: q.s, ...mc(q.o[0], q.o.slice(1)), explain: q.e })),
+    sample(b.reading, n.reading).forEach((p) =>
+      p.qs.forEach((q) => out.push({ id: nid('read'), section, part: '問題4', instruction: INSTR.reading[0], instructionEn: INSTR.reading[1], passage: p.text, prompt: q.s, ...mc(q.o[0], q.o.slice(1)), explain: q.e })),
     )
   }
   return out
