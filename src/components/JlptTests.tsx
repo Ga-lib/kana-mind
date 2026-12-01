@@ -197,7 +197,7 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' | 'kan
   )
 }
 
-function ExamRunner({
+export function ExamRunner({
   questions,
   title,
   minutes,

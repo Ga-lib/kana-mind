@@ -6,6 +6,7 @@ import Review from './pages/Review'
 import Lookalikes from './pages/Lookalikes'
 import Sounds from './pages/Sounds'
 import Words from './pages/Words'
+import Grammar from './pages/Grammar'
 import Account from './pages/Account'
 import { useAccount } from './lib/account'
 import SpeechNotice from './components/SpeechNotice'
@@ -34,6 +35,7 @@ const NAV: [string, string, IconName][] = [
   ['/', 'Home', 'home'],
   ['/learn/hiragana', 'Learn', 'book'],
   ['/words', 'Words', 'words'],
+  ['/grammar/n5', 'Grammar', 'grammar'],
   ['/practice', 'Practice', 'target'],
   ['/review', 'Review', 'cycle'],
   ['/lookalikes', 'Look-alikes', 'twins'],
@@ -71,6 +73,9 @@ export default function App() {
       break
     case 'words':
       page = <Words />
+      break
+    case 'grammar':
+      page = <Grammar level={parts[1]} />
       break
     case 'sounds':
       page = <Sounds />

@@ -143,10 +143,37 @@ footer p { margin: 0 auto; max-width: 70ch; }
     background: var(--sheet); border-top: 1px solid var(--grid);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   }
-  .topbar nav a { flex-direction: column; gap: 2px; padding: 6px 4px 8px; font-size: 0.68rem; min-width: 52px; }
+  .topbar nav a { flex-direction: column; gap: 2px; padding: 6px 2px 8px; font-size: 0.68rem; min-width: 0; flex: 1 1 0; }
   .topbar nav a::after { left: 30%; right: 30%; bottom: 0; }
 }
 @media (max-width: 380px) { .brand-name { display: none; } }
+@media (max-width: 440px) { .topbar nav a { font-size: 0.6rem; letter-spacing: -0.01em; } }
+
+/* Grammar */
+.g-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 4px 0 18px; }
+.g-tools .search { flex: 1 1 240px; }
+.g-group { margin: 26px 0 8px; }
+.g-group > h2 { font-size: 1.15rem; margin: 0 0 4px; }
+.g-group > .g-desc { margin: 0 0 12px; }
+.g-point { border: 1px solid var(--grid); border-radius: 14px; background: var(--sheet); margin: 8px 0; overflow: hidden; }
+.g-point > summary { list-style: none; cursor: pointer; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.g-point > summary::-webkit-details-marker { display: none; }
+.g-point > summary::after { content: '+'; margin-left: auto; color: var(--muted); font-size: 1.2rem; line-height: 1; }
+.g-point[open] > summary::after { content: '−'; }
+.g-point > summary:focus-visible { outline: 2px solid var(--ai); outline-offset: -2px; }
+.g-pat { font-size: 1.12rem; font-weight: 700; }
+.g-mean { color: var(--muted); flex: 1 1 220px; }
+.g-body { padding: 0 14px 14px; border-top: 1px dashed var(--grid); }
+.g-form { margin: 12px 0 6px; padding: 8px 10px; border-radius: 10px; background: var(--kami); font-size: 0.95rem; overflow-wrap: anywhere; }
+.g-form b { font-weight: 600; color: var(--muted); font-family: inherit; margin-right: 6px; }
+.g-note { margin: 8px 0; }
+.g-ex { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
+.g-ex li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: start; }
+.g-ex .jp { font-size: 1.05rem; }
+.g-ex .en { grid-column: 1; color: var(--muted); font-size: 0.9rem; }
+.g-ex .icon-btn { grid-row: 1 / span 2; grid-column: 2; }
+.g-group-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+
 
 /* ---------- primitives ---------- */
 .panel, .card {

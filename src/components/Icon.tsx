@@ -150,6 +150,14 @@ const P: Record<string, JSX.Element> = {
       <path d="M6.5 9h6M6.5 12h4" />
     </>
   ),
+  grammar: (
+    <>
+      <rect x="2.5" y="4.5" width="7.5" height="6.5" rx="1.5" />
+      <rect x="14" y="4.5" width="7.5" height="6.5" rx="1.5" />
+      <path d="M10 7.8h4" />
+      <path d="M4 15.5h16M4 19.5h10" />
+    </>
+  ),
   target: (
     <>
       <circle cx="12" cy="12" r="8.5" />
