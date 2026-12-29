@@ -1,7 +1,7 @@
 import { hiragana, katakana, GROUPS, LOOKALIKES } from './kana'
 import { kanji as handKanji, KANJI_GROUPS } from './kanji'
 import { extraKanji, KANA_KANJI_ART, LEVEL_OF, partsOf } from './jlpt'
-import type { Item, Level, Script, TestLevel } from './types'
+import type { Item, Level, Script } from './types'
 
 // Hand-written kanji get their JLPT level, parts and line art from the dataset (scripts/build-data.mjs).
 // Kanji whose level is above N5 move out of the N5 theme groups into a picture-story set for their level.
@@ -56,6 +56,5 @@ export function groupsOf(script: Script): Group[] {
 }
 
 export { hira as hiragana, kata as katakana, kanji, LOOKALIKES }
-export type { Item, Script, Level, TestLevel }
+export type { Item, Script, Level }
 export const LEVELS: Level[] = ['n5', 'n4', 'n3', 'n2']
-export const TEST_LEVELS: TestLevel[] = ['n5', 'n4', 'n3']

@@ -1,8 +1,10 @@
 ﻿// Builds JLPT-style tests: hand-written original questions (data/jlpt/tests.ts) plus questions
 // generated from the level's vocabulary list, using the same traps the real exam uses.
-import type { Level, TestLevel } from '../data'
+import type { Level } from '../data'
+import type { BankLevel } from '../data/types'
 import { BANKS, OFFICIAL_MINUTES } from '../data/jlpt/tests'
 import { EXTRA } from '../data/jlpt/tests-extra'
+import { N2_BANK } from '../data/jlpt/tests-n2'
 import KANJI from '../data/jlpt/kanji.json'
 import KANJI_WORDS from '../data/jlpt/kanji-words.json'
 import { KANJI_EXAM } from '../data/jlpt/kanji-exam'
@@ -78,8 +80,11 @@ function readingTraps(r: string): string[] {
 type K = { c: string; l: Level; on: string[]; kun: string[]; parts: [string, string][]; n: number; m: string }
 const KANJI_LIST = KANJI as unknown as K[]
 const N2 = new Set(KANJI_LIST.filter((k) => k.l === 'n2').map((k) => k.c))
-// Mock tests stop at N3, so their kanji questions only use words written with N5–N3 kanji.
-const KNOWN = new Set(KANJI_LIST.filter((k) => !N2.has(k.c)).map((k) => k.c))
+const ALL_KANJI = new Set(KANJI_LIST.map((k) => k.c))
+// N5–N3 tests only use words written with N5–N3 kanji.
+const knownAt = (level: Level, ch: string) => ALL_KANJI.has(ch) && (level === 'n2' || !N2.has(ch))
+// Words with two everyday readings make unfair reading questions (紅葉 こうよう/もみじ).
+const TWO_READINGS = new Set(['紅葉', '故郷', '一昨日', '一昨年', '日日', '大分', '何分', '白髪', '湿気', '留まる', '退ける', '脅かす', '堪える', '解く', '擦る', '三日月'])
 /** N2 kanji are wrong options only when the question itself has one, so easier levels stay at their level. */
 const fairFor = (asked: string) => {
   const n2 = [...asked].some((c) => N2.has(c))
@@ -108,12 +113,12 @@ function kanjiTraps(word: string, real: Set<string>, fair = fairFor(word)): stri
 
 const isKanji = (ch: string) => /[一-鿿]/.test(ch)
 const usable = (w: Word) =>
-  w.hasKanji &&
+  w.hasKanji && !(w.level === 'n2' && TWO_READINGS.has(w.word)) &&
   !/[～〜・;；()（）\s]/.test(w.word) &&
   /^[ぁ-ゖー]+$/.test(w.reading) &&
   // Single-kanji words often have several common readings (上 うえ/かみ, 私 わたし/わたくし), so leave them out.
   w.reading.length >= 2 && w.reading.length <= 7 && [...w.word].length >= 2 && [...w.word].length <= 4 &&
-  [...w.word].filter(isKanji).every((ch) => KNOWN.has(ch))
+  [...w.word].filter(isKanji).every((ch) => knownAt(w.level, ch))
 
 const short = (m: string) => m.split(/[;,]/).slice(0, 2).join(',').trim()
 
@@ -125,7 +130,7 @@ function mc(correct: string, wrong: string[]): { options: string[]; answer: numb
 let uid = 0
 const nid = (p: string) => `${p}-${++uid}`
 
-async function readingQs(level: TestLevel, n: number): Promise<TQ[]> {
+async function readingQs(level: Level, n: number): Promise<TQ[]> {
   const words = (await loadVocab(level)).filter(usable)
   const all = words.map((w) => w.reading)
   const out: TQ[] = []
@@ -143,9 +148,9 @@ async function readingQs(level: TestLevel, n: number): Promise<TQ[]> {
   return out
 }
 
-async function writingQs(level: TestLevel, n: number): Promise<TQ[]> {
+async function writingQs(level: Level, n: number): Promise<TQ[]> {
   const words = (await loadVocab(level)).filter(usable).filter((w) => [...w.word].some(isKanji))
-  const real = new Set([...(await loadVocab('n5')), ...(await loadVocab('n4')), ...(await loadVocab('n3'))].map((w) => w.word))
+  const real = new Set([...(await loadVocab('n5')), ...(await loadVocab('n4')), ...(await loadVocab('n3')), ...(level === 'n2' ? await loadVocab('n2') : [])].map((w) => w.word))
   const out: TQ[] = []
   for (const w of shuffle(words)) {
     if (out.length >= n) break
@@ -162,13 +167,13 @@ async function writingQs(level: TestLevel, n: number): Promise<TQ[]> {
 
 // Real-exam question counts per part. Each test draws this many from the (original + extra) pool,
 // so every mock test is a different mix. Reading and 文章の文法 are counted in passages.
-const COUNTS: Record<TestLevel, { context: number; para: number; usage: number; grammar: number; order: number; cloze: number; reading: number }> = {
+const COUNTS: Record<BankLevel, { context: number; para: number; usage: number; grammar: number; order: number; cloze: number; reading: number }> = {
   n5: { context: 6, para: 3, usage: 0, grammar: 9, order: 4, cloze: 1, reading: 3 },
   n4: { context: 8, para: 4, usage: 4, grammar: 13, order: 4, cloze: 1, reading: 3 },
   n3: { context: 11, para: 5, usage: 5, grammar: 13, order: 5, cloze: 1, reading: 4 },
 }
 
-function pool(level: TestLevel) {
+function pool(level: BankLevel) {
   const a = BANKS[level]
   const x = EXTRA[level]
   return {
@@ -183,13 +188,18 @@ function pool(level: TestLevel) {
 }
 
 /** Sizes of each question pool, for showing how many questions exist. */
-export function poolSize(level: TestLevel): number {
+export function poolSize(level: Level): number {
+  if (level === 'n2') {
+    const { form, context, paraphrase, usage, grammar, order, ...passages } = N2_BANK
+    return form.length + context.length + paraphrase.length + usage.length + grammar.length + order.length +
+      Object.values(passages).flat().reduce((n, x) => n + x.qs.length, 0)
+  }
   const p = pool(level)
   return p.context.length + p.paraphrase.length + p.usage.length + p.grammar.length + p.order.length +
     [...p.reading, ...p.cloze].reduce((n, x) => n + x.qs.length, 0)
 }
 
-function bankQs(level: TestLevel, section: Section): TQ[] {
+function bankQs(level: BankLevel, section: Section): TQ[] {
   const b = pool(level)
   const n = COUNTS[level]
   const out: TQ[] = []
@@ -216,22 +226,65 @@ function bankQs(level: TestLevel, section: Section): TQ[] {
   return out
 }
 
-const GEN_COUNT: Record<TestLevel, [number, number]> = { n5: [7, 5], n4: [7, 5], n3: [8, 6] }
+const GEN_COUNT: Record<Level, [number, number]> = { n5: [7, 5], n4: [7, 5], n3: [8, 6], n2: [5, 5] }
+
+// ---------- N2: one paper, 問題1–14, with the question counts of the official outline ----------
+const N2_MINUTES = { full: 105, vocab: 20, grammar: 20, reading: 65 } // the exam gives one 105-minute block; the split is a guide
+const N2_INSTR = {
+  form: ['（　）に入れるのに最もよいものを、1・2・3・4から一つ選びなさい。', 'Choose the piece that completes the word.'],
+  cloze: ['次の文章を読んで、文章全体の内容を考えて、（１）から（４）の中に入る最もよいものを、1・2・3・4から一つ選びなさい。', 'Read the passage and choose the best option for each numbered blank.'],
+  compare: ['次のAとBの文章を読んで、後の問いに対する答えとして最もよいものを、1・2・3・4から一つ選びなさい。', 'Read texts A and B, then answer the questions about both.'],
+  info: ['次の案内を見て、下の質問に答えなさい。答えは、1・2・3・4から最もよいものを一つ選びなさい。', 'Find the information you need in the notice.'],
+} as const
+
+function n2BankQs(section: Section): TQ[] {
+  const b = N2_BANK
+  type Instr = readonly [string, string]
+  const single = (part: string, ins: Instr, list: { s: string; o: string[]; e: string }[], n: number, big = false): TQ[] =>
+    sample(list, n).map((q) => ({ id: nid('n2'), section, part, instruction: ins[0], instructionEn: ins[1], prompt: q.s, big, ...mc(q.o[0], q.o.slice(1)), explain: q.e }))
+  const passages = (part: string, ins: Instr, list: typeof b.short, n: number): TQ[] =>
+    sample(list, n).flatMap((p) => p.qs.map((q) => ({ id: nid('n2'), section, part, instruction: ins[0], instructionEn: ins[1], passage: p.text, prompt: q.s, ...mc(q.o[0], q.o.slice(1)), explain: q.e })))
+  if (section === 'vocab')
+    return [
+      ...single('問題3 語形成', N2_INSTR.form, b.form, 5),
+      ...single('問題4 文脈規定', INSTR.context, b.context, 7),
+      ...single('問題5 言い換え類義', INSTR.para, b.paraphrase, 5),
+      ...single('問題6 用法', INSTR.usage, b.usage.map((u) => ({ s: u.w, o: u.o, e: u.e })), 5, true),
+    ]
+  if (section === 'grammar')
+    return [
+      ...single('問題7 文法形式の判断', INSTR.grammar, b.grammar, 12),
+      ...sample(b.order, 5).map((q) => {
+        const options = shuffle(q.parts)
+        return { id: nid('n2'), section, part: '問題8 文の組み立て', instruction: INSTR.order[0], instructionEn: INSTR.order[1], prompt: q.s, options, answer: options.indexOf(q.parts[q.star]), explain: `Full sentence: ${q.e}` }
+      }),
+      ...passages('問題9 文章の文法', N2_INSTR.cloze, b.cloze, 1),
+    ]
+  return [
+    ...passages('問題10 内容理解（短文）', INSTR.reading, b.short, 5),
+    ...passages('問題11 内容理解（中文）', INSTR.reading, b.mid, 3),
+    ...passages('問題12 統合理解', N2_INSTR.compare, b.compare, 1),
+    ...passages('問題13 主張理解（長文）', INSTR.reading, b.long, 1),
+    ...passages('問題14 情報検索', N2_INSTR.info, b.info, 1),
+  ]
+}
 
 export type TestKind = 'full' | Section
-export async function buildTest(level: TestLevel, kind: TestKind): Promise<TQ[]> {
+export async function buildTest(level: Level, kind: TestKind): Promise<TQ[]> {
   uid = 0
   const parts: TQ[] = []
+  const bank = (s: Section) => (level === 'n2' ? n2BankQs(s) : bankQs(level, s))
   if (kind === 'full' || kind === 'vocab') {
     const [r, w] = GEN_COUNT[level]
-    parts.push(...(await readingQs(level, r)), ...(await writingQs(level, w)), ...bankQs(level, 'vocab'))
+    parts.push(...(await readingQs(level, r)), ...(await writingQs(level, w)), ...bank('vocab'))
   }
-  if (kind === 'full' || kind === 'grammar') parts.push(...bankQs(level, 'grammar'))
-  if (kind === 'full' || kind === 'reading') parts.push(...bankQs(level, 'reading'))
+  if (kind === 'full' || kind === 'grammar') parts.push(...bank('grammar'))
+  if (kind === 'full' || kind === 'reading') parts.push(...bank('reading'))
   return parts
 }
 
-export function officialMinutes(level: TestLevel, kind: TestKind): number {
+export function officialMinutes(level: Level, kind: TestKind): number {
+  if (level === 'n2') return N2_MINUTES[kind]
   const m = OFFICIAL_MINUTES[level]
   if (kind === 'vocab') return m.vocab
   if (kind === 'full') return m.vocab + m.grammarReading

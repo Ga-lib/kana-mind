@@ -1,7 +1,7 @@
 export type Script = 'hiragana' | 'katakana' | 'kanji'
 export type Level = 'n5' | 'n4' | 'n3' | 'n2'
-/** Levels with a mock-test bank and a grammar section. N2 has kanji, vocabulary and the kanji drill. */
-export type TestLevel = Exclude<Level, 'n2'>
+/** Levels whose mock tests share one format (tests.ts). N2 has its own paper: tests-n2.ts. */
+export type BankLevel = Exclude<Level, 'n2'>
 
 export interface Example {
   w: string // word

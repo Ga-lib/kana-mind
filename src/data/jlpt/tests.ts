@@ -2,7 +2,7 @@
 // Same formats as the real test: 文脈規定, 言い換え類義, 用法, 文法形式, 文の組み立て (★), 読解.
 // Conventions: __word__ = underlined part; （　） = blank. In `o`, the correct option is ALWAYS FIRST;
 // the test engine shuffles options when it builds a test.
-import type { TestLevel } from '../types'
+import type { BankLevel } from '../types'
 
 export interface Choice { s: string; o: string[]; e: string }
 export interface Usage { w: string; o: string[]; e: string }
@@ -177,10 +177,10 @@ const N3: Bank = {
   ],
 }
 
-export const BANKS: Record<TestLevel, Bank> = { n5: N5, n4: N4, n3: N3 }
+export const BANKS: Record<BankLevel, Bank> = { n5: N5, n4: N4, n3: N3 }
 
-// Official JLPT section times (minutes): 言語知識（文字・語彙） and 言語知識（文法）・読解.
-export const OFFICIAL_MINUTES: Record<TestLevel, { vocab: number; grammarReading: number }> = {
+// Official JLPT section times (minutes): 言語知識（文字・語彙） and 言語知識（文法）・読解. N2 is a single paper (N2_MINUTES in jlptGen).
+export const OFFICIAL_MINUTES: Record<BankLevel, { vocab: number; grammarReading: number }> = {
   n5: { vocab: 20, grammarReading: 40 },
   n4: { vocab: 25, grammarReading: 55 },
   n3: { vocab: 30, grammarReading: 70 },
