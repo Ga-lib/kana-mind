@@ -122,6 +122,107 @@ export function speak(text: string, rate = 0.8) {
   })
 }
 
+// ---------- listening scripts: several speakers, one line after another ----------
+export type Speaker = 'n' | 'f' | 'm' // narrator, woman, man
+export type Line = [Speaker, string] // {漢字|かな}: shown as 漢字, spoken as かな
+
+export const lineShown = (s: string) => s.replace(/\{([^|}]+)\|[^}]+\}/g, '$1')
+const lineSpoken = (s: string) => s.replace(/\{[^|}]+\|([^}]+)\}/g, '$1').replace(/[「」]/g, ' ')
+
+const MALE = /otoya|ichiro|keita|hattori|takumi|daichi|naoki|\bmale|男/i
+const FEMALE = /kyoko|haruka|ayumi|nanami|sayaka|o-ren|mizuki|aoi|mayu|shiori|female|女|google/i
+/** Two real voices when the device has them; otherwise one voice at two pitches. */
+function voiceFor(who: Speaker): { voice: SpeechSynthesisVoice | null; pitch: number } {
+  const ok = voices.filter((v) => !broken.has(v.name))
+  const base = (lastGood && !broken.has(lastGood.name) ? lastGood : null) ?? ok[0] ?? null
+  if (who === 'm') {
+    const v = ok.find((x) => MALE.test(x.name) && !FEMALE.test(x.name))
+    return v ? { voice: v, pitch: 1 } : { voice: base, pitch: 0.65 }
+  }
+  const v = ok.find((x) => FEMALE.test(x.name)) ?? base
+  const isMale = !!v && MALE.test(v.name) && !FEMALE.test(v.name)
+  return { voice: v, pitch: who === 'f' ? (isMale ? 1.6 : 1.2) : 1 }
+}
+
+let playing: SpeechSynthesisUtterance[] = [] // kept so Chrome doesn't drop onend with the garbage collector
+
+/** Read a script aloud. Returns a function that stops it. onDone(false) means no voice ever started. */
+export function speakScript(lines: Line[], rate: number, onLine: (i: number) => void, onDone: (ok: boolean) => void): () => void {
+  if (!supported()) {
+    report('unsupported')
+    onDone(false)
+    return () => {}
+  }
+  const id = ++token
+  let timer = 0
+  let everStarted = false
+  // One sentence per utterance: Chrome's online voices cut off long ones.
+  const parts = lines.flatMap(([who, text], line) =>
+    (lineSpoken(text).match(/[^。？！]+[。？！]*/g) ?? []).map((s, i, all) => ({ who, line, text: s.trim(), last: i === all.length - 1 })),
+  )
+  const finish = (ok: boolean) => {
+    clearTimeout(timer)
+    playing = []
+    if (id === token) onDone(ok)
+  }
+  const say = (i: number) => {
+    if (id !== token) return
+    const p = parts[i]
+    if (!p) return finish(true)
+    onLine(p.line)
+    const { voice, pitch } = voiceFor(p.who)
+    const u = new SpeechSynthesisUtterance(p.text)
+    u.lang = 'ja-JP'
+    u.rate = rate
+    u.pitch = pitch
+    if (voice) u.voice = voice
+    playing = [u]
+    let over = false
+    const next = (to: number) => {
+      if (over || id !== token) return
+      over = true
+      clearTimeout(timer)
+      timer = window.setTimeout(() => say(to), p.last && to > i ? 450 : 80)
+    }
+    const failed = () => {
+      if (over || id !== token) return
+      if (voice && !broken.has(voice.name)) broken.add(voice.name)
+      speechSynthesis.cancel()
+      if (voices.some((v) => !broken.has(v.name))) return next(i) // same sentence, another voice
+      over = true
+      report(voices.length ? 'silent' : 'no-voice')
+      finish(false)
+    }
+    u.onstart = () => {
+      everStarted = true
+      clearTimeout(timer)
+      // Some voices never report the end: move on after a generous time.
+      timer = window.setTimeout(() => { speechSynthesis.cancel(); next(i + 1) }, 4000 + (p.text.length * 420) / rate)
+    }
+    u.onend = () => next(i + 1)
+    u.onerror = (e) => {
+      if (id !== token || e.error === 'interrupted' || e.error === 'canceled') return
+      if (everStarted && e.error !== 'synthesis-failed' && e.error !== 'network') next(i + 1)
+      else failed()
+    }
+    timer = window.setTimeout(failed, 3000)
+    speechSynthesis.speak(u)
+  }
+  speechSynthesis.cancel()
+  void voicesReady().then(() => {
+    if (id !== token) return
+    speechSynthesis.resume()
+    timer = window.setTimeout(() => say(0), 80)
+  })
+  return () => {
+    if (id !== token) return
+    token++
+    clearTimeout(timer)
+    playing = []
+    speechSynthesis.cancel()
+  }
+}
+
 /** Forget voices marked broken (e.g. after the learner installs a Japanese voice). */
 export function resetVoices() {
   broken = new Set()

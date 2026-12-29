@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { LEVELS, type Level } from '../data'
-import { buildKana, buildKanjiDrill, buildTest, kanjiExamCount, kanjiOfLevel, kanjiSets, officialMinutes, poolSize, type KanjiDir, type KanjiPick, type TestKind, type TQ } from '../lib/jlptGen'
+import { buildKana, buildKanjiDrill, buildTest, kanjiExamCount, kanjiOfLevel, kanjiSets, listeningPool, listeningTimes, officialMinutes, poolSize, type KanjiDir, type KanjiPick, type TestKind, type TQ } from '../lib/jlptGen'
 import { speak } from '../lib/speech'
 import Icon from './Icon'
+import ScriptPlayer from './ScriptPlayer'
 import { fmtTime, TimerBadge, TimerFields, useCountdown, type TimerSettings } from './ExamTimer'
 
 const KINDS: [TestKind, string, string][] = [
@@ -10,8 +11,9 @@ const KINDS: [TestKind, string, string][] = [
   ['vocab', 'Vocabulary', '文字・語彙'],
   ['grammar', 'Grammar', '文法'],
   ['reading', 'Reading', '読解'],
+  ['listening', 'Listening', '聴解'],
 ]
-const SECTION_NAME: Record<string, string> = { vocab: '文字・語彙', grammar: '文法', reading: '読解', kana: 'かな', kanji: '漢字' }
+const SECTION_NAME: Record<string, string> = { vocab: '文字・語彙', grammar: '文法', reading: '読解', listening: '聴解', kana: 'かな', kanji: '漢字' }
 
 // Best score per kanji set, kept in this browser only (a convenience, not part of synced progress).
 const BEST_KEY = 'kanamind:kanji-best'
@@ -49,6 +51,7 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' | 'kan
   const [style, setStyle] = useState<'test' | 'practice'>('test')
   const [timer, setTimer] = useState<TimerSettings>({ minutes: 0, autoSubmit: true })
   const [useOfficial, setUseOfficial] = useState(true)
+  const [withListening, setWithListening] = useState(true)
   const [kanaLevels, setKanaLevels] = useState<Level[]>(['n5'])
   const [dir, setDir] = useState<'h2k' | 'k2h' | 'mix'>('mix')
   const [count, setCount] = useState(20)
@@ -58,7 +61,8 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' | 'kan
   const [running, setRunning] = useState<null | { qs: TQ[]; minutes: number; title: string; bestId?: string }>(null)
   const [loading, setLoading] = useState(false)
 
-  const official = mode === 'jlpt' ? officialMinutes(level, kind) : 0
+  const hasListening = kind === 'listening' || (kind === 'full' && withListening)
+  const official = mode === 'jlpt' ? officialMinutes(level, kind, withListening) : 0
   const sets = kanjiSets(level)
   const kanjiPick = (): KanjiPick => (kPick === 'exam' ? { type: 'exam' } : kPick === 'all' ? { type: 'all' } : { type: 'set', index: +kPick })
   const pickName = kPick === 'exam' ? 'Exam-style sentences' : kPick === 'all' ? `All ${kanjiOfLevel(level).length} kanji` : `Set ${+kPick + 1}`
@@ -69,7 +73,7 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' | 'kan
       setLoading(false)
       return
     }
-    const qs = mode === 'jlpt' ? await buildTest(level, kind) : await buildKana(kanaLevels, dir, count)
+    const qs = mode === 'jlpt' ? await buildTest(level, kind, withListening) : await buildKana(kanaLevels, dir, count)
     const minutes = mode === 'jlpt' && useOfficial ? official : timer.minutes
     const title = mode === 'jlpt' ? `JLPT ${level.toUpperCase()} · ${KINDS.find((k) => k[0] === kind)![1]}` : 'Kana conversion'
     setRunning({ qs, minutes, title })
@@ -115,7 +119,7 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' | 'kan
                 <button key={l} className={level === l ? 'on' : ''} onClick={() => setLevel(l)}>{l.toUpperCase()}</button>
               ))}
             </div>
-            <span className="muted small-text">{poolSize(level)} hand-written questions in the {level.toUpperCase()} bank, plus kanji reading and writing questions generated from the word list. Each test draws a real-exam-sized mix.</span>
+            <span className="muted small-text">{poolSize(level)} written questions and {listeningPool(level)} listening questions in the {level.toUpperCase()} bank, plus kanji reading and writing questions generated from the word list. Each test draws a real-exam-sized mix.</span>
           </div>
           <div className="field">
             <span className="field-label">Section</span>
@@ -126,6 +130,18 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' | 'kan
                 </button>
               ))}
             </div>
+            {kind === 'full' && (
+              <label className="check">
+                <input type="checkbox" checked={withListening} onChange={(e) => setWithListening(e.target.checked)} />
+                Include the listening part
+              </label>
+            )}
+            {hasListening && (
+              <span className="muted small-text">
+                Turn your sound on. Your device reads the dialogues with its own Japanese voice, so they sound less natural than the exam
+                recordings. The listening part is shorter than the real one: {listeningTimes(level).here} minutes here, {listeningTimes(level).real} in the exam.
+              </span>
+            )}
           </div>
         </>
       ) : mode === 'kanji' ? (
@@ -178,7 +194,7 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' | 'kan
       {mode === 'jlpt' && (
         <label className="check">
           <input type="checkbox" checked={useOfficial} onChange={(e) => setUseOfficial(e.target.checked)} />
-          Use the official time: {official} min
+          {hasListening ? 'Use an exam-paced time' : 'Use the official time'}: {official} min
         </label>
       )}
       {(mode !== 'jlpt' || !useOfficial) && <TimerFields value={timer} onChange={setTimer} />}
@@ -343,9 +359,11 @@ export function ExamRunner({
       </div>
       {q.passage && <div className="exam-passage jp">{q.passage.split('\n').map((l, i) => <p key={i}>{l}</p>)}</div>}
 
+      {q.audio && <ScriptPlayer key={`${q.id}-audio`} lines={q.audio} reveal={reveal} exam={test} heard={q.heard} />}
+
       <div key={q.id} className={`exam-prompt jp ${q.big ? 'big' : ''}`}>
         <span className="exam-num tnum">{idx + 1}</span>
-        <span><Marked text={q.prompt} /></span>
+        <span>{q.heard && !reveal ? <span className="muted small-text">Listen, then choose a number.</span> : <Marked text={q.prompt} />}</span>
         {q.section === 'kana' && (
           <button className="icon-btn" aria-label="Play the word" onClick={() => speak(q.prompt)}><Icon name="speaker" size={20} /></button>
         )}
@@ -354,7 +372,7 @@ export function ExamRunner({
         )}
       </div>
 
-      <div className={`options exam-opts ${q.options.some((o) => o.length > 14) ? 'long' : ''}`}>
+      <div className={`options exam-opts ${q.heard && !reveal ? 'numbers' : q.options.some((o) => o.length > 14) ? 'long' : ''}`}>
         {q.options.map((o, i) => {
           const state = reveal ? (i === q.answer ? 'right' : i === a ? 'wrong' : 'dim') : a === i ? 'picked' : ''
           return (
@@ -365,7 +383,7 @@ export function ExamRunner({
               onClick={() => !locked && setAnswers((l) => l.map((x, j) => (j === idx ? i : x)))}
             >
               <span className="key">{i + 1}</span>
-              {o}
+              {q.heard && !reveal ? <span className="sr-only">Option {i + 1}</span> : o}
             </button>
           )
         })}
