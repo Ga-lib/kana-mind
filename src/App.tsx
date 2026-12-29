@@ -7,6 +7,7 @@ import Sounds from './pages/Sounds'
 import Words from './pages/Words'
 import Account from './pages/Account'
 import { useAccount } from './lib/account'
+import ThemeSwitch from './components/ThemeSwitch'
 import SpeechNotice from './components/SpeechNotice'
 import ErrorBoundary from './components/ErrorBoundary'
 import Privacy from './pages/Privacy'
@@ -101,7 +102,7 @@ export default function App() {
           {NAV.map(([href, name, icon]) => {
             const on = href === '/' ? section === '' : href.split('/')[1] === section
             return (
-              <a key={href} href={'#' + href} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined}>
+              <a key={href} href={'#' + href} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined} aria-label={name} title={name}>
                 <Icon name={icon} size={20} />
                 <span className="nav-text">{name}</span>
               </a>
@@ -115,6 +116,7 @@ export default function App() {
           <span title="Points" aria-label={`${xp} points`}>
             <Icon name="blossom" size={18} className="blossom" /> <b className="tnum">{xp}</b>
           </span>
+          <ThemeSwitch />
           <a href="#/account" className={`account-btn ${user ? 'in' : ''} ${section === 'account' ? 'on' : ''}`} aria-label={user ? `Account: ${user.email ?? ''}` : 'Sign in'}>
             {user ? (
               <span className="avatar" aria-hidden>{(user.name || user.email || '?').slice(0, 1).toUpperCase()}</span>
