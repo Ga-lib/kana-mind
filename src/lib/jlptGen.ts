@@ -6,13 +6,15 @@ import { BANKS, OFFICIAL_MINUTES } from '../data/jlpt/tests'
 import { EXTRA } from '../data/jlpt/tests-extra'
 import { MORE_READING } from '../data/jlpt/tests-reading'
 import { N2_BANK } from '../data/jlpt/tests-n2'
+import { LISTENING, LISTENING_MINUTES, type Short, type Talk } from '../data/jlpt/tests-listening'
+import { lineShown, type Line, type Speaker } from './speech'
 import KANJI from '../data/jlpt/kanji.json'
 import KANJI_WORDS from '../data/jlpt/kanji-words.json'
 import { KANJI_EXAM } from '../data/jlpt/kanji-exam'
 import { loadVocab, type Word } from './vocab'
 import { hiraToKata, kataToHira, sample, shuffle } from './util'
 
-export type Section = 'vocab' | 'grammar' | 'reading'
+export type Section = 'vocab' | 'grammar' | 'reading' | 'listening'
 export interface TQ {
   id: string
   section: Section | 'kana' | 'kanji'
@@ -27,6 +29,8 @@ export interface TQ {
   big?: boolean // show the prompt large (single word)
   key?: string // what a "practise the ones I missed" round rebuilds (kanji drill)
   say?: string // reading to play once the answer is shown
+  audio?: Line[] // listening script
+  heard?: boolean // question and options are only heard, not printed, until the answer is shown
 }
 
 const INSTR = {
@@ -270,8 +274,55 @@ function n2BankQs(section: Section): TQ[] {
   ]
 }
 
+// ---------- 聴解: read aloud by the device's Japanese voices ----------
+const LISTEN = {
+  task: ['課題理解', 'まず質問を聞いてください。それから話を聞いて、最もよいものを一つ選んでください。', 'Listen for what the person has to do next.'],
+  point: ['ポイント理解', 'まず質問を聞いてください。そのあと、選択肢を読んでください。それから話を聞いて、最もよいものを一つ選んでください。', 'Read the options first, then listen for that one detail.'],
+  gist: ['概要理解', '話を聞いてください。それから、質問と選択肢を聞いて、最もよいものを一つ選んでください。', 'Listen for the main idea. The question and the options come after the talk.'],
+  say: ['発話表現', '質問を聞いてください。1から3の中から、最もよいものを一つ選んでください。', 'You hear a situation. Choose what you would say.'],
+  reply: ['即時応答', 'まず文を聞いてください。それから、その返事を聞いて、1から3の中から、最もよいものを一つ選んでください。', 'You hear one line. Choose the best reply.'],
+  long: ['統合理解', '長めの話を聞きます。それから、質問と選択肢を聞いて、最もよいものを一つ選んでください。', 'A longer talk. Take notes: you have to compare several things.'],
+} as const
+type ListenPart = keyof typeof LISTEN
+const LISTEN_COUNTS: Record<Level, [ListenPart, number][]> = {
+  n5: [['task', 5], ['point', 5], ['say', 4], ['reply', 6]],
+  n4: [['task', 5], ['point', 5], ['say', 4], ['reply', 6]],
+  n3: [['task', 4], ['point', 4], ['gist', 2], ['say', 3], ['reply', 7]],
+  n2: [['task', 4], ['point', 4], ['gist', 3], ['reply', 9], ['long', 2]],
+}
+// These sets are shorter than the real paper, so the time is shorter too.
+const LISTEN_MINUTES: Record<Level, number> = { n5: 25, n4: 25, n3: 28, n2: 35 }
+export const listeningTimes = (level: Level) => ({ here: LISTEN_MINUTES[level], real: LISTENING_MINUTES[level] })
+export const listeningPool = (level: Level) => Object.values(LISTENING[level]).reduce((n, l) => n + l.length, 0)
+
+function listeningQs(level: Level): TQ[] {
+  const spoken = (who: Speaker, options: string[]) => options.map((o, i): Line => [who, `${i + 1}番。${o}`])
+  const turn = (l: string): Line => [l[0] as Speaker, l.slice(2)]
+  return LISTEN_COUNTS[level].flatMap(([kind, n], i) => {
+    const [name, instruction, instructionEn] = LISTEN[kind]
+    const make = (prompt: string, raw: { options: string[]; answer: number }, audio: Line[], explain: string, heard: boolean): TQ => ({
+      id: nid('lis'), section: 'listening', part: `問題${i + 1} ${name}`, instruction, instructionEn,
+      prompt: lineShown(prompt), options: raw.options.map(lineShown), answer: raw.answer, audio, explain, heard,
+    })
+    if (kind === 'say' || kind === 'reply')
+      return sample<Short>(LISTENING[level][kind], n).map(([first, right, w1, w2, e]) => {
+        const raw = mc(right, [w1, w2])
+        const line: Line = kind === 'say' ? ['n', first] : turn(first)
+        const answerer: Speaker = line[0] === 'f' || (line[0] === 'n' && Math.random() < 0.5) ? 'm' : 'f'
+        return make(line[1], raw, [line, ...spoken(answerer, raw.options)], e, true)
+      })
+    return sample<Talk>(LISTENING[level][kind], n).map((t) => {
+      const raw = mc(t.o[0], t.o.slice(1))
+      const talk = t.d.split('\n').map(turn)
+      const heard = kind === 'gist' || kind === 'long'
+      const audio: Line[] = heard ? [['n', t.s], ...talk, ['n', t.q], ...spoken('n', raw.options)] : [['n', t.s + t.q], ...talk, ['n', t.q]]
+      return make(t.q, raw, audio, t.e, heard)
+    })
+  })
+}
+
 export type TestKind = 'full' | Section
-export async function buildTest(level: Level, kind: TestKind): Promise<TQ[]> {
+export async function buildTest(level: Level, kind: TestKind, withListening = false): Promise<TQ[]> {
   uid = 0
   const parts: TQ[] = []
   const bank = (s: Section) => (level === 'n2' ? n2BankQs(s) : bankQs(level, s))
@@ -281,10 +332,13 @@ export async function buildTest(level: Level, kind: TestKind): Promise<TQ[]> {
   }
   if (kind === 'full' || kind === 'grammar') parts.push(...bank('grammar'))
   if (kind === 'full' || kind === 'reading') parts.push(...bank('reading'))
+  if (kind === 'listening' || (kind === 'full' && withListening)) parts.push(...listeningQs(level))
   return parts
 }
 
-export function officialMinutes(level: Level, kind: TestKind): number {
+export function officialMinutes(level: Level, kind: TestKind, withListening = false): number {
+  if (kind === 'listening') return LISTEN_MINUTES[level]
+  if (kind === 'full' && withListening) return officialMinutes(level, 'full') + LISTEN_MINUTES[level]
   if (level === 'n2') return N2_MINUTES[kind]
   const m = OFFICIAL_MINUTES[level]
   if (kind === 'vocab') return m.vocab

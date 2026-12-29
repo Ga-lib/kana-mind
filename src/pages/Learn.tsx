@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { groupsOf, itemsOf, LEVELS, type Item, type Level, type Script } from '../data'
+import { BOOK_KANJI, BOOK_NAME } from '../data/book'
 import CharDetail, { MnemonicCard } from '../components/CharDetail'
 import Quiz from '../components/Quiz'
 import StrokeOrder from '../components/StrokeOrder'
@@ -79,9 +80,11 @@ function Lesson({ items, onQuiz, onClose }: { items: Item[]; onQuiz: () => void;
 }
 
 export default function Learn({ script }: { script: Script }) {
-  const items = itemsOf(script)
-  const [level, setLevel] = useState<Level>('n5')
-  const groups = groupsOf(script).filter((g) => script !== 'kanji' || g.level === level)
+  const [level, setLevel] = useState<Level | 'book'>('n5')
+  const book = script === 'kanji' && level === 'book'
+  const all = itemsOf(script)
+  const items = book ? all.filter((i) => BOOK_KANJI.has(i.char)) : all
+  const groups = groupsOf(script).filter((g) => script !== 'kanji' || book || g.level === level)
   const { cards } = useStore()
   const [open, setOpen] = useState<number | null>(null)
   const [lesson, setLesson] = useState<Item[] | null>(null)
@@ -115,11 +118,15 @@ export default function Learn({ script }: { script: Script }) {
         <div className="seg level-tabs" role="tablist" aria-label="JLPT level">
           {LEVELS.map((l) => (
             <button key={l} role="tab" aria-selected={level === l} className={level === l ? 'on' : ''} onClick={() => setLevel(l)}>
-              {l.toUpperCase()} <span className="muted">{items.filter((i) => groupsOf(script).find((g) => g.key === i.group)?.level === l).length}</span>
+              {l.toUpperCase()} <span className="muted">{all.filter((i) => groupsOf(script).find((g) => g.key === i.group)?.level === l).length}</span>
             </button>
           ))}
+          <button role="tab" aria-selected={book} className={book ? 'on' : ''} onClick={() => setLevel('book')}>
+            Book <span className="muted">{BOOK_KANJI.size}</span>
+          </button>
         </div>
       )}
+      {book && <p className="book-note">The {BOOK_KANJI.size} kanji taught in <span className="jp">{BOOK_NAME}</span>, from every level, so you can study alongside the book.</p>}
       <p className="muted intro">
         Open any character for its picture story, sound, strokes and practice pad, or start a lesson to go through a row one
         character at a time.

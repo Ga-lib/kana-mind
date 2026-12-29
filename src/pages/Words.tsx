@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { LEVELS, type Level } from '../data'
-import { loadVocab, type Word } from '../lib/vocab'
+import { BOOK_NAME } from '../data/book'
+import { loadBookWords, loadVocab, type Word } from '../lib/vocab'
 import { speak } from '../lib/speech'
 import { sample, shuffle } from '../lib/util'
 import Icon from '../components/Icon'
@@ -105,7 +106,7 @@ function WordQuiz({ words, onExit }: { words: Word[]; onExit: () => void }) {
 }
 
 export default function Words() {
-  const [level, setLevel] = useState<Level>('n5')
+  const [level, setLevel] = useState<Level | 'book'>('n5')
   const [words, setWords] = useState<Word[] | null>(null)
   const [query, setQuery] = useState('')
   const [onlyPics, setOnlyPics] = useState(false)
@@ -116,7 +117,7 @@ export default function Words() {
     let alive = true
     setWords(null)
     setShown(PAGE)
-    loadVocab(level).then((w) => alive && setWords(w))
+    ;(level === 'book' ? loadBookWords() : loadVocab(level)).then((w) => alive && setWords(w))
     return () => {
       alive = false
     }
@@ -149,12 +150,15 @@ export default function Words() {
               {l.toUpperCase()}
             </button>
           ))}
+          <button role="tab" aria-selected={level === 'book'} className={level === 'book' ? 'on' : ''} onClick={() => setLevel('book')}>Book</button>
         </div>
       </div>
       <p className="muted intro">
         The words each JLPT level expects you to know, with every way to write them, the sound, and a picture where one helps. Say
         each word out loud as you read it.
       </p>
+
+      {level === 'book' && <p className="book-note">Words taught in <span className="jp">{BOOK_NAME}</span>. The ones the JLPT lists leave out come first.</p>}
 
       <div className="word-tools">
         <label className="search">
