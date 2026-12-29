@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { Level } from '../data'
+import { TEST_LEVELS, type TestLevel } from '../data'
 import { GRAMMAR, type GGroup, type GPoint } from '../data/grammar'
 import { ExamRunner } from '../components/JlptTests'
 import { TimerFields, type TimerSettings } from '../components/ExamTimer'
@@ -8,7 +8,6 @@ import { speak } from '../lib/speech'
 import { shuffle } from '../lib/util'
 import Icon from '../components/Icon'
 
-const LEVELS: Level[] = ['n5', 'n4', 'n3']
 const FILL = ['次の文の（　）に入れるのに最もよいものを、1・2・3・4から一つえらびなさい。', 'Choose the best grammar form for the blank.']
 const ORDER = ['次の文の ★ に入る最もよいものを、1・2・3・4から一つえらびなさい。', 'Put the four pieces in order and choose the one that goes in the ★ space.']
 
@@ -60,7 +59,7 @@ const matches = (pt: GPoint, q: string) =>
   !q || [pt.p, pt.m, pt.f, pt.n ?? '', ...pt.ex.flat()].some((x) => norm(x).includes(q))
 
 export default function Grammar({ level: raw }: { level?: string }) {
-  const level: Level = LEVELS.includes(raw as Level) ? (raw as Level) : 'n5'
+  const level: TestLevel = TEST_LEVELS.includes(raw as TestLevel) ? (raw as TestLevel) : 'n5'
   const groups = GRAMMAR[level]
   const [query, setQuery] = useState('')
   const [best, setBest] = useState(readBest)
@@ -105,7 +104,7 @@ export default function Grammar({ level: raw }: { level?: string }) {
       <div className="page-head">
         <h1>Grammar</h1>
         <div className="seg" role="tablist" aria-label="JLPT level">
-          {LEVELS.map((l) => (
+          {TEST_LEVELS.map((l) => (
             <a key={l} role="tab" aria-selected={level === l} className={level === l ? 'on' : ''} href={`#/grammar/${l}`}>{l.toUpperCase()}</a>
           ))}
         </div>

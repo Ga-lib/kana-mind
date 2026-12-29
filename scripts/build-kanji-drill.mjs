@@ -1,11 +1,12 @@
-// Builds src/data/jlpt/kanji-words.json: for every JLPT N5–N3 kanji, up to 8 practice words that
+// Builds src/data/jlpt/kanji-words.json: for every JLPT N5–N2 kanji, up to 8 practice words that
 // contain it, taken from the JLPT word lists (and, when a list has none, from the kanji's own
 // KANJIDIC examples). Words only use kanji from the same level or easier ones, so an N5 learner
 // never meets an N3 kanji in an N5 drill.
 // Run: node scripts/build-kanji-drill.mjs
 import fs from 'fs'
+import { N2_WORDS } from './n2-words.mjs'
 
-const LV = { n5: 0, n4: 1, n3: 2 }
+const LV = { n5: 0, n4: 1, n3: 2, n2: 3 }
 const K = JSON.parse(fs.readFileSync('src/data/jlpt/kanji.json', 'utf8'))
 const kLevel = new Map(K.map((k) => [k.c, LV[k.l]]))
 const isKanji = (c) => /[一-鿿々]/.test(c) && c !== '々'
@@ -35,11 +36,19 @@ for (const k of K) {
 }
 
 // Written forms that have more than one reading in the lists (上手 じょうず/うわて) are ambiguous as questions.
-const readingsOf = new Map()
-for (const w of words) readingsOf.set(w.w, new Set([...(readingsOf.get(w.w) ?? []), w.r]))
+// Counted without the N2 list for N5–N3, so adding a level never changes the easier drills.
+const countReadings = (list) => {
+  const m = new Map()
+  for (const w of list) m.set(w.w, new Set([...(m.get(w.w) ?? []), w.r]))
+  return m
+}
+const upTo = { n3: words.filter((w) => w.l < LV.n2), n2: words }
+const readings = { n3: countReadings(upTo.n3), n2: countReadings(upTo.n2) }
 
 // Written forms whose common reading differs from the listed one (一月 is usually いちがつ, the list has ひとつき).
 const SKIP = new Set(['一月', '一時', '人気', '上手', '下手', '今日', '明日', '昨日', '一日', '大事', '生物', '最中', '大家', '心中', '色紙', '風車', '市場'])
+// The same for words that only come up at N2 (紅葉 もみじ/こうよう, 退ける どける/しりぞける).
+const SKIP_N2 = new Set(['一昨日', '紅葉', '故郷', '退ける', '留まる', '解く', '脅かす', '堪える', '殿', '灯', '硬', '異', '接ぐ', '大分', '斜', '何分', '日日', '刷る'])
 // Hand-picked words for kanji the lists only give with two readings (魚 さかな/うお) or not at all.
 const EXTRA = {
   魚: [['金魚', 'きんぎょ', 'goldfish'], ['魚屋', 'さかなや', 'fish shop']],
@@ -53,13 +62,14 @@ const EXTRA = {
   幾: [['幾つ', 'いくつ', 'how many'], ['幾ら', 'いくら', 'how much']],
 }
 
-const out = { n5: [], n4: [], n3: [] }
+const out = { n5: [], n4: [], n3: [], n2: [] }
 const missing = []
 for (const k of K) {
   const L = LV[k.l]
   const seen = new Set()
-  const cands = words
-    .filter((w) => w.w.includes(k.c) && kanjiOf(w.w).every((c) => kLevel.has(c) && kLevel.get(c) <= L) && readingsOf.get(w.w).size === 1 && !SKIP.has(w.w))
+  const set = k.l === 'n2' ? 'n2' : 'n3'
+  const cands = upTo[set]
+    .filter((w) => w.w.includes(k.c) && kanjiOf(w.w).every((c) => kLevel.has(c) && kLevel.get(c) <= L) && readings[set].get(w.w).size === 1 && !SKIP.has(w.w) && !(set === 'n2' && SKIP_N2.has(w.w)))
     .filter((w) => (seen.has(w.w) ? false : (seen.add(w.w), true)))
     .map((w) => {
       const len = [...w.w].length
@@ -70,6 +80,7 @@ for (const k of K) {
     .sort((a, b) => a.score - b.score)
     .slice(0, 8)
     .map((w) => [w.w, w.r, w.m])
+  for (const e of N2_WORDS[k.c] ?? []) if (!cands.some((w) => w[0] === e[0])) cands.push(e)
   for (const e of EXTRA[k.c] ?? []) if (!cands.some((w) => w[0] === e[0])) cands.unshift(e)
   if (!cands.length) missing.push(k.c)
   out[k.l].push([k.c, cands])
@@ -79,6 +90,7 @@ for (const k of K) {
 const homo = {}
 const addHomo = (r, w) => (homo[r] = [...new Set([...(homo[r] ?? []), w])])
 for (const w of words) addHomo(w.r, w.w)
+for (const w of Object.values(N2_WORDS).flat()) addHomo(w[1], w[0])
 for (const k of K) {
   for (const r of [...k.on.map((x) => x.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))), ...k.kun.map((x) => x.replace(/[().-]/g, ''))]) {
     if (/^[ぁ-ゖ]+$/.test(r)) addHomo(r, k.c)

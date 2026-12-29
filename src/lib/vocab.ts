@@ -20,6 +20,7 @@ const loaders: Record<Level, () => Promise<{ default: unknown }>> = {
   n5: () => import('../data/jlpt/vocab-n5.json'),
   n4: () => import('../data/jlpt/vocab-n4.json'),
   n3: () => import('../data/jlpt/vocab-n3.json'),
+  n2: () => import('../data/jlpt/vocab-n2.json'),
 }
 
 // Loaded per level, on demand, as separate chunks.

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { groupsOf, itemsOf, type Item, type Script } from '../data'
+import { groupsOf, itemsOf, LEVELS, type Item, type Level, type Script } from '../data'
 import CharDetail, { MnemonicCard } from '../components/CharDetail'
 import Quiz from '../components/Quiz'
 import StrokeOrder from '../components/StrokeOrder'
@@ -7,7 +7,6 @@ import Icon from '../components/Icon'
 import WriteCheck from '../components/WriteCheck'
 import { useSwipe } from '../lib/useSwipe'
 import Art from '../components/Art'
-import type { Level } from '../data'
 import { speak } from '../lib/speech'
 import { record, useStore } from '../lib/store'
 
@@ -114,7 +113,7 @@ export default function Learn({ script }: { script: Script }) {
       </div>
       {script === 'kanji' && (
         <div className="seg level-tabs" role="tablist" aria-label="JLPT level">
-          {(['n5', 'n4', 'n3'] as Level[]).map((l) => (
+          {LEVELS.map((l) => (
             <button key={l} role="tab" aria-selected={level === l} className={level === l ? 'on' : ''} onClick={() => setLevel(l)}>
               {l.toUpperCase()} <span className="muted">{items.filter((i) => groupsOf(script).find((g) => g.key === i.group)?.level === l).length}</span>
             </button>

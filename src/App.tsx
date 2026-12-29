@@ -1,12 +1,10 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import Home from './pages/Home'
 import Learn from './pages/Learn'
-import Practice from './pages/Practice'
 import Review from './pages/Review'
 import Lookalikes from './pages/Lookalikes'
 import Sounds from './pages/Sounds'
 import Words from './pages/Words'
-import Grammar from './pages/Grammar'
 import Account from './pages/Account'
 import { useAccount } from './lib/account'
 import SpeechNotice from './components/SpeechNotice'
@@ -14,6 +12,10 @@ import ErrorBoundary from './components/ErrorBoundary'
 import Privacy from './pages/Privacy'
 import { useStore } from './lib/store'
 import Icon, { type IconName } from './components/Icon'
+
+// The question banks and drill words are large, so these two pages load when first opened.
+const Practice = lazy(() => import('./pages/Practice'))
+const Grammar = lazy(() => import('./pages/Grammar'))
 
 const SCRIPTS = ['hiragana', 'katakana', 'kanji'] as const
 type ScriptName = (typeof SCRIPTS)[number]
@@ -126,7 +128,9 @@ export default function App() {
         </div>
       </header>
       <main id="main" key={section + (parts[1] ?? '')} className="route">
-        <ErrorBoundary key={route}>{page}</ErrorBoundary>
+        <ErrorBoundary key={route}>
+          <Suspense fallback={<p className="muted center-text">Loading</p>}>{page}</Suspense>
+        </ErrorBoundary>
       </main>
       <SpeechNotice />
       <footer>
