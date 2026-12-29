@@ -2,7 +2,7 @@
 // both and draws a real-exam-sized selection for each test, so every mock test is a different mix.
 // Same conventions: __word__ = underlined, （　） = blank, correct option FIRST (options are shuffled).
 // `cloze` = 文法 問題3 (文章の文法): a passage with numbered blanks （１）（２）（３）.
-import type { Level } from '../types'
+import type { TestLevel } from '../types'
 import type { Bank, Passage } from './tests'
 
 export type ExtraBank = Bank & { cloze: Passage[] }
@@ -271,4 +271,4 @@ const N3: ExtraBank = {
   ],
 }
 
-export const EXTRA: Record<Level, ExtraBank> = { n5: N5, n4: N4, n3: N3 }
+export const EXTRA: Record<TestLevel, ExtraBank> = { n5: N5, n4: N4, n3: N3 }

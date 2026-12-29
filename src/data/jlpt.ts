@@ -1,6 +1,6 @@
-// JLPT N5–N3 kanji built from scripts/build-data.mjs output.
+// JLPT N5–N2 kanji built from scripts/build-data.mjs output.
 // The 97 hand-written kanji (with custom stories and drawings) keep their entries; the rest of the
-// 612 get a parts-based story: the building blocks KanjiVG identifies, combined into the meaning.
+// 1,029 get a parts-based story: the building blocks KanjiVG identifies, combined into the meaning.
 import RAW from './jlpt/kanji.json'
 import ART from './art.json'
 import type { Item, Level } from './types'
@@ -22,7 +22,7 @@ const raw = RAW as Raw[]
 export const LEVEL_OF = new Map(raw.map((k) => [k.c, k.l]))
 export const KANA_KANJI_ART = ART as Record<string, string>
 
-export const LEVEL_LABEL: Record<Level, string> = { n5: 'N5', n4: 'N4', n3: 'N3' }
+export const LEVEL_LABEL: Record<Level, string> = { n5: 'N5', n4: 'N4', n3: 'N3', n2: 'N2' }
 const SET_SIZE = 24
 
 function story(k: Raw): string {
@@ -39,7 +39,7 @@ function story(k: Raw): string {
 export function extraKanji(existing: Set<string>): { items: Item[]; groups: { key: string; label: string; level: Level }[] } {
   const items: Item[] = []
   const groups: { key: string; label: string; level: Level }[] = []
-  for (const level of ['n5', 'n4', 'n3'] as Level[]) {
+  for (const level of ['n5', 'n4', 'n3', 'n2'] as Level[]) {
     const list = raw.filter((k) => k.l === level && !existing.has(k.c))
     for (let i = 0; i < list.length; i += SET_SIZE) {
       const key = `${level}-${i / SET_SIZE + 1}`

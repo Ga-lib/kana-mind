@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Level } from '../data'
+import { LEVELS, type Level } from '../data'
 import { loadVocab, type Word } from '../lib/vocab'
 import { speak } from '../lib/speech'
 import { sample, shuffle } from '../lib/util'
 import Icon from '../components/Icon'
 import Art from '../components/Art'
 
-const LEVELS: Level[] = ['n5', 'n4', 'n3']
 const PAGE = 48
 
 function WordCard({ w }: { w: Word }) {

@@ -1,6 +1,6 @@
 ﻿// Builds JLPT-style tests: hand-written original questions (data/jlpt/tests.ts) plus questions
 // generated from the level's vocabulary list, using the same traps the real exam uses.
-import type { Level } from '../data'
+import type { Level, TestLevel } from '../data'
 import { BANKS, OFFICIAL_MINUTES } from '../data/jlpt/tests'
 import { EXTRA } from '../data/jlpt/tests-extra'
 import KANJI from '../data/jlpt/kanji.json'
@@ -77,20 +77,27 @@ function readingTraps(r: string): string[] {
 // ---------- kanji traps: swap one kanji for another with the same reading ----------
 type K = { c: string; l: Level; on: string[]; kun: string[]; parts: [string, string][]; n: number; m: string }
 const KANJI_LIST = KANJI as unknown as K[]
-const KNOWN = new Set(KANJI_LIST.map((k) => k.c))
+const N2 = new Set(KANJI_LIST.filter((k) => k.l === 'n2').map((k) => k.c))
+// Mock tests stop at N3, so their kanji questions only use words written with N5–N3 kanji.
+const KNOWN = new Set(KANJI_LIST.filter((k) => !N2.has(k.c)).map((k) => k.c))
+/** N2 kanji are wrong options only when the question itself has one, so easier levels stay at their level. */
+const fairFor = (asked: string) => {
+  const n2 = [...asked].some((c) => N2.has(c))
+  return (alt: string) => n2 || !N2.has(alt)
+}
 const byReading = new Map<string, string[]>()
 for (const k of KANJI_LIST) {
   for (const r of k.on.map(kataToHira)) byReading.set(r, [...(byReading.get(r) ?? []), k.c])
 }
 const readingsOf = new Map(KANJI_LIST.map((k) => [k.c, k.on.map(kataToHira)]))
 
-function kanjiTraps(word: string, real: Set<string>): string[] {
+function kanjiTraps(word: string, real: Set<string>, fair = fairFor(word)): string[] {
   const chars = [...word]
   const out = new Set<string>()
   chars.forEach((ch, i) => {
     for (const r of readingsOf.get(ch) ?? []) {
       for (const alt of byReading.get(r) ?? []) {
-        if (alt === ch) continue
+        if (alt === ch || !fair(alt)) continue
         const cand = [...chars.slice(0, i), alt, ...chars.slice(i + 1)].join('')
         if (!real.has(cand)) out.add(cand)
       }
@@ -118,7 +125,7 @@ function mc(correct: string, wrong: string[]): { options: string[]; answer: numb
 let uid = 0
 const nid = (p: string) => `${p}-${++uid}`
 
-async function readingQs(level: Level, n: number): Promise<TQ[]> {
+async function readingQs(level: TestLevel, n: number): Promise<TQ[]> {
   const words = (await loadVocab(level)).filter(usable)
   const all = words.map((w) => w.reading)
   const out: TQ[] = []
@@ -136,7 +143,7 @@ async function readingQs(level: Level, n: number): Promise<TQ[]> {
   return out
 }
 
-async function writingQs(level: Level, n: number): Promise<TQ[]> {
+async function writingQs(level: TestLevel, n: number): Promise<TQ[]> {
   const words = (await loadVocab(level)).filter(usable).filter((w) => [...w.word].some(isKanji))
   const real = new Set([...(await loadVocab('n5')), ...(await loadVocab('n4')), ...(await loadVocab('n3'))].map((w) => w.word))
   const out: TQ[] = []
@@ -155,13 +162,13 @@ async function writingQs(level: Level, n: number): Promise<TQ[]> {
 
 // Real-exam question counts per part. Each test draws this many from the (original + extra) pool,
 // so every mock test is a different mix. Reading and 文章の文法 are counted in passages.
-const COUNTS: Record<Level, { context: number; para: number; usage: number; grammar: number; order: number; cloze: number; reading: number }> = {
+const COUNTS: Record<TestLevel, { context: number; para: number; usage: number; grammar: number; order: number; cloze: number; reading: number }> = {
   n5: { context: 6, para: 3, usage: 0, grammar: 9, order: 4, cloze: 1, reading: 3 },
   n4: { context: 8, para: 4, usage: 4, grammar: 13, order: 4, cloze: 1, reading: 3 },
   n3: { context: 11, para: 5, usage: 5, grammar: 13, order: 5, cloze: 1, reading: 4 },
 }
 
-function pool(level: Level) {
+function pool(level: TestLevel) {
   const a = BANKS[level]
   const x = EXTRA[level]
   return {
@@ -176,13 +183,13 @@ function pool(level: Level) {
 }
 
 /** Sizes of each question pool, for showing how many questions exist. */
-export function poolSize(level: Level): number {
+export function poolSize(level: TestLevel): number {
   const p = pool(level)
   return p.context.length + p.paraphrase.length + p.usage.length + p.grammar.length + p.order.length +
     [...p.reading, ...p.cloze].reduce((n, x) => n + x.qs.length, 0)
 }
 
-function bankQs(level: Level, section: Section): TQ[] {
+function bankQs(level: TestLevel, section: Section): TQ[] {
   const b = pool(level)
   const n = COUNTS[level]
   const out: TQ[] = []
@@ -209,10 +216,10 @@ function bankQs(level: Level, section: Section): TQ[] {
   return out
 }
 
-const GEN_COUNT: Record<Level, [number, number]> = { n5: [7, 5], n4: [7, 5], n3: [8, 6] }
+const GEN_COUNT: Record<TestLevel, [number, number]> = { n5: [7, 5], n4: [7, 5], n3: [8, 6] }
 
 export type TestKind = 'full' | Section
-export async function buildTest(level: Level, kind: TestKind): Promise<TQ[]> {
+export async function buildTest(level: TestLevel, kind: TestKind): Promise<TQ[]> {
   uid = 0
   const parts: TQ[] = []
   if (kind === 'full' || kind === 'vocab') {
@@ -224,7 +231,7 @@ export async function buildTest(level: Level, kind: TestKind): Promise<TQ[]> {
   return parts
 }
 
-export function officialMinutes(level: Level, kind: TestKind): number {
+export function officialMinutes(level: TestLevel, kind: TestKind): number {
   const m = OFFICIAL_MINUTES[level]
   if (kind === 'vocab') return m.vocab
   if (kind === 'full') return m.vocab + m.grammarReading
@@ -281,7 +288,7 @@ export async function buildKana(levels: Level[], direction: 'h2k' | 'k2h' | 'mix
   return out
 }
 
-// ---------- kanji ⇄ hiragana drill: every N5–N3 kanji, one question each ----------
+// ---------- kanji ⇄ hiragana drill: every N5–N2 kanji, one question each ----------
 type KW = [string, [string, string, string][]] // kanji, [word, reading, meaning][]
 const KW_BY_LEVEL = KANJI_WORDS as unknown as Record<Level, KW[]>
 const K_INFO = new Map(KANJI_LIST.map((k) => [k.c, k]))
@@ -305,9 +312,10 @@ export const kanjiExamCount = (level: Level) => KANJI_EXAM[level].length
 // Kanji that look like k: they share a building block. Closest stroke count first.
 function lookAlikes(k: string): string[] {
   const me = K_INFO.get(k)
+  const fair = fairFor(k)
   if (!me) return []
   const set = new Set<string>()
-  for (const [p] of me.parts ?? []) for (const c of byPart.get(p) ?? []) if (c !== k) set.add(c)
+  for (const [p] of me.parts ?? []) for (const c of byPart.get(p) ?? []) if (c !== k && fair(c)) set.add(c)
   return [...set].sort((a, b) => Math.abs((K_INFO.get(a)?.n ?? 0) - me.n) - Math.abs((K_INFO.get(b)?.n ?? 0) - me.n)).slice(0, 8)
 }
 
@@ -316,10 +324,11 @@ function writeTraps(k: string, word: string, reading: string): string[] {
   const at = chars.indexOf(k)
   const swap = (alt: string) => [...chars.slice(0, at), alt, ...chars.slice(at + 1)].join('')
   const ok = (x: string) => x !== word && !sameSound(reading, x)
+  const fair = fairFor(k)
   const out = new Set<string>()
   // 1. a kanji that looks the same, 2. a kanji with the same sound, 3. wrong okurigana
   for (const alt of shuffle(lookAlikes(k)).slice(0, 2)) if (ok(swap(alt))) out.add(swap(alt))
-  for (const t of kanjiTraps(word, ALL_WORDS).slice(0, 2)) if (ok(t)) out.add(t)
+  for (const t of kanjiTraps(word, ALL_WORDS, fair).slice(0, 2)) if (ok(t)) out.add(t)
   for (const kun of K_INFO.get(k)?.kun ?? []) {
     const m = kun.match(/^([ぁ-ゖ]+)\(([ぁ-ゖ]+)\)$/)
     // 必ず → 必らず, 助ける → 助すける: one kana of the stem moved out of the kanji
@@ -329,7 +338,7 @@ function writeTraps(k: string, word: string, reading: string): string[] {
     }
   }
   // Fill up with any kanji of a similar size from the same level.
-  const same = KANJI_LIST.filter((x) => x.c !== k && Math.abs(x.n - (K_INFO.get(k)?.n ?? 0)) <= 2)
+  const same = KANJI_LIST.filter((x) => x.c !== k && fair(x.c) && Math.abs(x.n - (K_INFO.get(k)?.n ?? 0)) <= 2)
   for (const x of shuffle(same)) {
     if (out.size >= 6) break
     if (ok(swap(x.c))) out.add(swap(x.c))
