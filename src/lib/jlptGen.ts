@@ -4,6 +4,7 @@ import type { Level } from '../data'
 import type { BankLevel } from '../data/types'
 import { BANKS, OFFICIAL_MINUTES } from '../data/jlpt/tests'
 import { EXTRA } from '../data/jlpt/tests-extra'
+import { MORE_READING } from '../data/jlpt/tests-reading'
 import { N2_BANK } from '../data/jlpt/tests-n2'
 import KANJI from '../data/jlpt/kanji.json'
 import KANJI_WORDS from '../data/jlpt/kanji-words.json'
@@ -182,7 +183,7 @@ function pool(level: BankLevel) {
     usage: [...a.usage, ...x.usage],
     grammar: [...a.grammar, ...x.grammar],
     order: [...a.order, ...x.order],
-    reading: [...a.reading, ...x.reading],
+    reading: [...a.reading, ...x.reading, ...MORE_READING[level]],
     cloze: x.cloze,
   }
 }
