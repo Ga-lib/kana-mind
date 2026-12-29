@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { LEVELS, TEST_LEVELS, type Level, type TestLevel } from '../data'
+import { LEVELS, type Level } from '../data'
 import { buildKana, buildKanjiDrill, buildTest, kanjiExamCount, kanjiOfLevel, kanjiSets, officialMinutes, poolSize, type KanjiDir, type KanjiPick, type TestKind, type TQ } from '../lib/jlptGen'
 import { speak } from '../lib/speech'
 import Icon from './Icon'
@@ -58,9 +58,7 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' | 'kan
   const [running, setRunning] = useState<null | { qs: TQ[]; minutes: number; title: string; bestId?: string }>(null)
   const [loading, setLoading] = useState(false)
 
-  // The level is kept when switching tabs, and mock tests stop at N3.
-  const testLevel: TestLevel = level === 'n2' ? 'n3' : level
-  const official = mode === 'jlpt' ? officialMinutes(testLevel, kind) : 0
+  const official = mode === 'jlpt' ? officialMinutes(level, kind) : 0
   const sets = kanjiSets(level)
   const kanjiPick = (): KanjiPick => (kPick === 'exam' ? { type: 'exam' } : kPick === 'all' ? { type: 'all' } : { type: 'set', index: +kPick })
   const pickName = kPick === 'exam' ? 'Exam-style sentences' : kPick === 'all' ? `All ${kanjiOfLevel(level).length} kanji` : `Set ${+kPick + 1}`
@@ -71,9 +69,9 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' | 'kan
       setLoading(false)
       return
     }
-    const qs = mode === 'jlpt' ? await buildTest(testLevel, kind) : await buildKana(kanaLevels, dir, count)
+    const qs = mode === 'jlpt' ? await buildTest(level, kind) : await buildKana(kanaLevels, dir, count)
     const minutes = mode === 'jlpt' && useOfficial ? official : timer.minutes
-    const title = mode === 'jlpt' ? `JLPT ${testLevel.toUpperCase()} · ${KINDS.find((k) => k[0] === kind)![1]}` : 'Kana conversion'
+    const title = mode === 'jlpt' ? `JLPT ${level.toUpperCase()} · ${KINDS.find((k) => k[0] === kind)![1]}` : 'Kana conversion'
     setRunning({ qs, minutes, title })
     setLoading(false)
   }
@@ -113,11 +111,11 @@ export default function JlptTests({ kind: mode }: { kind: 'jlpt' | 'kana' | 'kan
           <div className="field">
             <span className="field-label">Level</span>
             <div className="seg">
-              {TEST_LEVELS.map((l) => (
-                <button key={l} className={testLevel === l ? 'on' : ''} onClick={() => setLevel(l)}>{l.toUpperCase()}</button>
+              {LEVELS.map((l) => (
+                <button key={l} className={level === l ? 'on' : ''} onClick={() => setLevel(l)}>{l.toUpperCase()}</button>
               ))}
             </div>
-            <span className="muted small-text">{poolSize(testLevel)} hand-written questions in the {testLevel.toUpperCase()} bank, plus kanji reading and writing questions generated from the word list. Each test draws a real-exam-sized mix.</span>
+            <span className="muted small-text">{poolSize(level)} hand-written questions in the {level.toUpperCase()} bank, plus kanji reading and writing questions generated from the word list. Each test draws a real-exam-sized mix.</span>
           </div>
           <div className="field">
             <span className="field-label">Section</span>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { TEST_LEVELS, type TestLevel } from '../data'
+import { LEVELS, type Level } from '../data'
 import { GRAMMAR, type GGroup, type GPoint } from '../data/grammar'
 import { ExamRunner } from '../components/JlptTests'
 import { TimerFields, type TimerSettings } from '../components/ExamTimer'
@@ -59,7 +59,7 @@ const matches = (pt: GPoint, q: string) =>
   !q || [pt.p, pt.m, pt.f, pt.n ?? '', ...pt.ex.flat()].some((x) => norm(x).includes(q))
 
 export default function Grammar({ level: raw }: { level?: string }) {
-  const level: TestLevel = TEST_LEVELS.includes(raw as TestLevel) ? (raw as TestLevel) : 'n5'
+  const level: Level = LEVELS.includes(raw as Level) ? (raw as Level) : 'n5'
   const groups = GRAMMAR[level]
   const [query, setQuery] = useState('')
   const [best, setBest] = useState(readBest)
@@ -104,7 +104,7 @@ export default function Grammar({ level: raw }: { level?: string }) {
       <div className="page-head">
         <h1>Grammar</h1>
         <div className="seg" role="tablist" aria-label="JLPT level">
-          {TEST_LEVELS.map((l) => (
+          {LEVELS.map((l) => (
             <a key={l} role="tab" aria-selected={level === l} className={level === l ? 'on' : ''} href={`#/grammar/${l}`}>{l.toUpperCase()}</a>
           ))}
         </div>
