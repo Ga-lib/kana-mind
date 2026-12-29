@@ -14,7 +14,7 @@ export default function Privacy() {
 
       <h2>Without an account</h2>
       <p>
-        Everything you do (memory levels, review schedule, notes, streak, points, sound setting) is stored only in your browser’s
+        Everything you do (memory levels, review schedule, notes, streak, points, sound setting, colour mode) is stored only in your browser’s
         local storage on this device. Nothing about your learning is sent to us.
       </p>
 

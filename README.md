@@ -22,7 +22,7 @@ Learn **Hiragana, Katakana and Kanji** with picture stories, native audio, anima
 - **Spaced repetition** (Leitner boxes): misses come back in a minute, known characters are spaced out to days and weeks
 - **Look-alike drill** for シ/ツ, ソ/ン, ね/れ/わ, ぬ/め and more
 - **Your own mnemonics**: write a personal story for any character
-- Streak, XP, daily goal, export/import progress. Works on phones, light and dark mode.
+- Streak, XP, daily goal, export/import progress. Works on phones. Three colour modes: Washi (light), Sumi (night) and Omakase (follows the device).
 
 Progress works offline-first: it is saved instantly in the browser and, when signed in, synced to the learner's own Firestore document. Firebase's free Spark plan; no paid services.
 
